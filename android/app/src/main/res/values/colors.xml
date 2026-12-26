@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Material Design 1 palette (m1.material.io):
+      primary  = Indigo 500, primary dark = Indigo 700,
+      accent   = Pink A200, used for the FAB and highlights.
+    -->
+    <color name="primary">#3F51B5</color>
+    <color name="primaryDark">#303F9F</color>
+    <color name="primaryLight">#C5CAE9</color>
+    <color name="accent">#FF4081</color>
+    <color name="accentDark">#C2185B</color>
+
+    <!-- Text: dark text on light backgrounds 87% / 54% / 38% -->
+    <color name="textPrimary">#DE000000</color>
+    <color name="textSecondary">#8A000000</color>
+    <color name="textDisabled">#61000000</color>
+
+    <color name="windowBackground">#FAFAFA</color>
+    <color name="divider">#1F000000</color>
+
+    <!-- Emulator screen -->
+    <color name="emulatorBackground">#000000</color>
+    <color name="emulatorBar">#B3303F9F</color>
+    <color name="modifierBar">#E6212121</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="whiteSecondary">#B3FFFFFF</color>
+    <color name="scrim">#CC000000</color>
+</resources>

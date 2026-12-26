@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      Material Design 1 theme (m1.material.io):
+      primary-colored app bar, Indigo 500/700, Pink A200 accent.
+    -->
+    <style name="AppTheme" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorPrimaryDark">@color/primaryDark</item>
+        <item name="colorPrimaryVariant">@color/primaryDark</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorAccent">@color/accent</item>
+        <item name="colorSecondary">@color/accent</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <item name="android:textColorPrimary">@color/textPrimary</item>
+        <item name="android:textColorSecondary">@color/textSecondary</item>
+        <item name="android:statusBarColor">@color/primaryDark</item>
+        <item name="android:windowBackground">@color/windowBackground</item>
+        <item name="alertDialogTheme">@style/AlertDialogTheme</item>
+    </style>
+
+    <style name="EmulatorTheme" parent="AppTheme">
+        <item name="android:windowBackground">@color/emulatorBackground</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+    </style>
+
+    <style name="AlertDialogTheme" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorSecondary">@color/accent</item>
+        <item name="buttonBarPositiveButtonStyle">@style/MdButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/MdButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/MdButton</item>
+    </style>
+
+    <!-- MD1 buttons: 14sp Roboto Medium, uppercase, accent color -->
+    <style name="MdButton" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/accent</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
+
+    <!-- MD1 app bar title: 20sp Roboto Medium -->
+    <style name="ToolbarTitle" parent="TextAppearance.Widget.AppCompat.Toolbar.Title">
+        <item name="android:textSize">20sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- MD1 card title: 16sp (subhead inside a card) -->
+    <style name="CardTitle" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">@color/textPrimary</item>
+    </style>
+
+    <!-- MD1 body 1: 14sp -->
+    <style name="CardBody" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/textSecondary</item>
+    </style>
+
+    <!-- MD1 caption/section label: 12sp medium, accent-colored -->
+    <style name="SectionLabel" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/primary</item>
+        <item name="android:letterSpacing" tools:targetApi="lollipop">0.1</item>
+    </style>
+
+    <!-- Emulator modifier buttons -->
+    <style name="ModifierButton" parent="Widget.AppCompat.Button.Borderless">
+        <item name="android:textColor">@drawable/modifier_button_text</item>
+        <item name="android:background">@drawable/modifier_button_bg</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+</resources>

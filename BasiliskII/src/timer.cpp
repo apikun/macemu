@@ -244,6 +244,10 @@ static void timer_thread_kill(void)
 	timer_thread_cancel = true;
 #ifdef HAVE_PTHREAD_CANCEL
 	pthread_cancel(timer_thread);
+#elif defined(__ANDROID__)
+	// Android/bionic has no pthread_cancel(); interrupt the clock_nanosleep()
+	// with the resume signal so that the thread can observe the cancel flag
+	pthread_kill(timer_thread, SIGRESUME);
 #endif
 	pthread_join(timer_thread, NULL);
 }

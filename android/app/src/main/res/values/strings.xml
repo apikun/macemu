@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SheepShaver</string>
+
+    <!-- Home -->
+    <string name="rom_title">Mac OS ROM</string>
+    <string name="rom_installed">PowerPC ROM installed (%1$s)</string>
+    <string name="rom_missing">Not installed — tap to choose a ROM file</string>
+    <string name="disks_title">Disk images</string>
+    <string name="disks_empty">No disk images yet.\nAdd a volume with a Mac OS installation to boot from.</string>
+    <string name="add_disk">Add disk image</string>
+    <string name="remove">Remove</string>
+    <string name="remove_disk_title">Remove disk image?</string>
+    <string name="remove_disk_message">\"%1$s\" will be deleted from the app storage. The Mac will see the change after the next boot.</string>
+    <string name="configuration_title">Configuration</string>
+    <string name="boot_summary">%1$d MB RAM · %2$s · Sound %3$s</string>
+    <string name="on">on</string>
+    <string name="off">off</string>
+    <string name="need_rom">Add a PowerPC Mac OS ROM file first</string>
+    <string name="add_rom">Add ROM</string>
+    <string name="importing_rom">Importing ROM…</string>
+    <string name="importing_disk">Copying disk image…</string>
+    <string name="import_done">Imported %1$s</string>
+    <string name="import_failed">Could not import the selected file</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_about">About</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="section_machine">Virtual machine</string>
+    <string name="section_io">Input &amp; output</string>
+    <string name="ram_title">Mac RAM size</string>
+    <string name="ram_summary">%1$d MB</string>
+    <string name="ram_option">%1$d MB</string>
+    <string name="screen_title">Screen resolution</string>
+    <string name="cpu_title">Emulated CPU speed</string>
+    <string name="cpu_auto">Default (100 MHz)</string>
+    <string name="cpu_mhz">%1$d MHz</string>
+    <string name="frameskip_title">Frame skip</string>
+    <string name="frameskip_every">Every frame</string>
+    <string name="frameskip_n">Every %1$dth frame</string>
+    <string name="sound_title">Sound output</string>
+    <string name="sound_summary">Mac audio through the device speaker</string>
+    <string name="ignoresegv_title">Skip illegal memory accesses</string>
+    <string name="ignoresegv_summary">Keep running when the Mac touches memory it should not (can hide real errors)</string>
+    <string name="ignoreillegal_title">Skip illegal instructions</string>
+    <string name="ignoreillegal_summary">Continue past unsupported PowerPC instructions (experimental)</string>
+
+    <!-- Emulator -->
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_keyboard">Keyboard</string>
+    <string name="action_quit">Shut down</string>
+    <string name="force_quit">Force close</string>
+    <string name="quit_title">Shut down the Mac?</string>
+    <string name="quit_message">The Mac will be shut down. Save your work inside the Mac OS first (Special → Shut Down is the friendliest way).</string>
+    <string name="mac_running">Mac is running</string>
+    <string name="mac_paused">Mac is paused</string>
+    <string name="mac_stopped">The Mac has shut down.</string>
+    <string name="mac_shutting_down">Shutting down…</string>
+    <string name="mac_start_failed">Could not start the emulator.</string>
+    <string name="status_boot_again">Boot again</string>
+    <string name="status_close">Close</string>
+    <string name="mod_ctrl">Ctrl</string>
+    <string name="mod_alt">Alt</string>
+    <string name="mod_cmd">Cmd</string>
+    <string name="mod_shift">Shift</string>
+
+    <!-- About -->
+    <string name="about_title">About SheepShaver</string>
+    <string name="about_body">SheepShaver is a MacOS run-time environment that allows booting Mac OS 7.5.2 through 9.0.4 on PowerPC-based virtual hardware.\n\nThis Android port wraps the SheepShaver core in a native library and a Material Design 1 user interface.</string>
+    <string name="about_credits">SheepShaver by Christian Bauer and Marc Hellwig, based on work by Gwenolé Beauchesne and many contributors. Android port based on the macemu project (github.com/cebix/macemu).</string>
+    <string name="about_license">SheepShaver is free software licensed under the GNU General Public License, version 2 or later. A Mac OS ROM file and a disk image with Mac OS are not included; you must provide your own, in accordance with Apple\'s licensing terms.</string>
+</resources>

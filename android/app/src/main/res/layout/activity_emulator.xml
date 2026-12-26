@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Emulator screen: the Mac display centered (aspect-correct), a translucent
+  primary app bar on top, a dark modifier strip at the bottom and a status
+  overlay for pause/shutdown states.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/emulatorBackground">
+
+    <FrameLayout
+        android:id="@+id/surface_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginTop="48dp"
+        android:layout_marginBottom="56dp">
+
+        <com.apikun.sheepshaver.MacSurfaceView
+            android:id="@+id/mac_surface"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center" />
+    </FrameLayout>
+
+    <androidx.appcompat.widget.Toolbar
+        android:id="@+id/emulator_toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_gravity="top"
+        android:background="@color/emulatorBar"
+        android:theme="@style/ThemeOverlay.MaterialComponents.Dark.ActionBar"
+        app:title="@string/app_name"
+        app:titleTextAppearance="@style/ToolbarTitle"
+        app:titleTextColor="@color/white" />
+
+    <LinearLayout
+        android:id="@+id/modifier_bar"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_gravity="bottom"
+        android:background="@color/modifierBar"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/mod_ctrl"
+            style="@style/ModifierButton"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:text="@string/mod_ctrl" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/mod_alt"
+            style="@style/ModifierButton"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:text="@string/mod_alt" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/mod_cmd"
+            style="@style/ModifierButton"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:text="@string/mod_cmd" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/mod_shift"
+            style="@style/ModifierButton"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:text="@string/mod_shift" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/mod_esc"
+            style="@style/ModifierButton"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:text="esc" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/mod_del"
+            style="@style/ModifierButton"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:text="del" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/mod_left"
+            style="@style/ModifierButton"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:text="◀" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/mod_up"
+            style="@style/ModifierButton"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:text="▲" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/mod_down"
+            style="@style/ModifierButton"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:text="▼" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/mod_right"
+            style="@style/ModifierButton"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:text="▶" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/mod_enter"
+            style="@style/ModifierButton"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:text="⏎" />
+    </LinearLayout>
+
+    <!-- Hidden input to capture the soft keyboard (kept "visible" at 1dp
+         so that showSoftInput() accepts it) -->
+    <EditText
+        android:id="@+id/hidden_input"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:layout_gravity="bottom|start"
+        android:alpha="0.05"
+        android:inputType="text"
+        android:importantForAutofill="no"
+        android:imeOptions="flagNoExtractUi|actionNone" />
+
+    <!-- Status overlay (pause / shutdown / errors) -->
+    <LinearLayout
+        android:id="@+id/status_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/scrim"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/status_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:padding="24dp"
+            android:text="@string/mac_running"
+            android:textColor="@color/white"
+            android:textSize="16sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/status_boot_again"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="8dp"
+            android:text="@string/status_boot_again"
+            android:textColor="@color/white"
+            app:backgroundTint="@color/accent" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/status_close"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="8dp"
+            android:text="@string/status_close"
+            android:textColor="@color/white" />
+    </LinearLayout>
+</FrameLayout>

@@ -9,7 +9,14 @@ MinGW x86        JIT
 macOS     x86_64 JIT / arm64 non-JIT
 Linux x86 x86_64 JIT / arm64 non-JIT
 MinGW x86        JIT
+Android   arm64 / x86_64 non-JIT (interpreter)
 ```
+
+### Android port
+SheepShaver runs on Android (API 24+) with a Material Design 1 UI and a
+native PowerPC interpreter. See [android/README.md](android/README.md)
+for usage, architecture notes and build instructions.
+
 ### How To Build
 These builds need to be installed SDL2.0.14+ framework/library.
 

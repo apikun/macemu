@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Sheep body: a cloud of overlapping circles -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M24,58 a16,16 0 1,0 32,0 a16,16 0 1,0 -32,0
+            M43,52 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0
+            M17,52 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0
+            M34,66 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0" />
+    <!-- Legs -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M32,68 h5 v14 a2.5,2.5 0 0,1 -5,0 z
+            M44,72 h5 v12 a2.5,2.5 0 0,1 -5,0 z
+            M56,68 h5 v14 a2.5,2.5 0 0,1 -5,0 z" />
+    <!-- Head with ear -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M63,32 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0
+            M65,42 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0" />
+    <!-- Eye (punched through with the background color) -->
+    <path android:fillColor="#3F51B5"
+        android:pathData="M72,40 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+</vector>
