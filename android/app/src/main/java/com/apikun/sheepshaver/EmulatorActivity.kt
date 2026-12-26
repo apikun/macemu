@@ -115,6 +115,10 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
                     setFullscreen(!isFullscreen)
                     true
                 }
+                R.id.action_shared_files -> {
+                    startActivity(Intent(this, SharedFilesActivity::class.java))
+                    true
+                }
                 R.id.action_about -> {
                     AboutDialog.show(this)
                     true

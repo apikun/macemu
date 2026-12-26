@@ -144,6 +144,64 @@
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
 
+                <!-- File transfer (shared folder mounted as the "Android" volume) -->
+                <androidx.cardview.widget.CardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="@dimen/card_gap"
+                    android:foreground="?attr/selectableItemBackground"
+                    app:cardCornerRadius="@dimen/card_corner"
+                    app:cardElevation="@dimen/card_elevation">
+
+                    <LinearLayout
+                        android:id="@+id/shared_row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="center_vertical"
+                        android:minHeight="72dp"
+                        android:orientation="horizontal"
+                        android:padding="@dimen/card_padding">
+
+                        <ImageView
+                            android:layout_width="@dimen/list_icon_size"
+                            android:layout_height="@dimen/list_icon_size"
+                            android:contentDescription="@string/shared_card_title"
+                            android:src="@drawable/ic_share"
+                            app:tint="@color/primary" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="16dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/CardTitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/shared_card_title" />
+
+                            <TextView
+                                android:id="@+id/shared_status"
+                                style="@style/CardBody"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/shared_card_summary_on" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_marginStart="8dp"
+                            android:contentDescription="@string/shared_title"
+                            android:src="@drawable/ic_chevron_right"
+                            app:tint="@color/textSecondary" />
+                    </LinearLayout>
+                </androidx.cardview.widget.CardView>
+
                 <!-- Configuration summary -->
                 <androidx.cardview.widget.CardView
                     android:layout_width="match_parent"

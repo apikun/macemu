@@ -21,6 +21,12 @@
         app:showAsAction="always" />
 
     <item
+        android:id="@+id/action_shared_files"
+        android:icon="@drawable/ic_share"
+        android:title="@string/shared_title"
+        app:showAsAction="ifRoom" />
+
+    <item
         android:id="@+id/action_about"
         android:title="@string/action_about"
         app:showAsAction="never" />

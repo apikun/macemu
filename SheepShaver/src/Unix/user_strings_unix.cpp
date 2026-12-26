@@ -28,7 +28,14 @@ user_string_def platform_strings[] = {
 	{STR_VOLUME_IS_MOUNTED_WARN, "The volume '%s' is mounted under Linux. Basilisk II will try to unmount it."},
 	{STR_EXTFS_CTRL, "Unix Root"},
 	{STR_EXTFS_NAME, "Unix Directory Tree"},
+#ifdef __ANDROID__
+	// The shared folder is filled from Android (file transfer screen,
+	// share sheet) - name the volume after the host the user sees.
+	{STR_EXTFS_NAME, "Android Files"},
+	{STR_EXTFS_VOLUME_NAME, "Android"},
+#else
 	{STR_EXTFS_VOLUME_NAME, "Unix"},
+#endif
 
 	// Purely platform-specific strings
 	{STR_NO_DEV_ZERO_ERR, "Cannot open /dev/zero: %s."},

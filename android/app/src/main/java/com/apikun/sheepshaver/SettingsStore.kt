@@ -93,6 +93,13 @@ object SettingsStore {
     fun setStretchFullscreen(context: Context, on: Boolean) =
         prefs(context).edit().putBoolean("stretch_fullscreen", on).apply()
 
+    /** Mount the shared folder as the "Android" volume inside Mac OS (extfs). */
+    fun sharedFolderEnabled(context: Context): Boolean =
+        prefs(context).getBoolean("shared_folder", true)
+
+    fun setSharedFolderEnabled(context: Context, on: Boolean) =
+        prefs(context).edit().putBoolean("shared_folder", on).apply()
+
     /** Build the boot configuration passed to the native side. */
     fun bootConfig(context: Context): VmManager.BootConfig {
         val mode = SCREEN_MODES[screenModeIndex(context).coerceIn(0, SCREEN_MODES.size - 1)]
@@ -105,6 +112,7 @@ object SettingsStore {
             ignoreSegv = ignoreSegv(context),
             ignoreIllegal = ignoreIllegal(context),
             cpuClockMhz = cpuClockMhz(context),
+            sharedFolderEnabled = sharedFolderEnabled(context),
         )
     }
 }

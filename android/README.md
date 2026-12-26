@@ -46,13 +46,28 @@ emulator core needs plain file paths.
 
 ## Using the app
 
-* **Home screen** — ROM card, disk image list, configuration summary and
-  the pink FAB that boots the Mac.
+* **Home screen** — ROM card, disk image list, **file transfer** card,
+  configuration summary and the pink FAB that boots the Mac.
+* **File transfer (Android ⇄ Mac)** — the shared folder is mounted inside
+  Mac OS as the **"Android" volume** on the desktop (SheepShaver's extfs
+  driver), so files flow in both directions without any disk juggling:
+  * **Android → Mac**: pick files with the *Add files* FAB on the Shared
+    files screen, or share anything to "SheepShaver" from any Android app
+    (browser, gallery, file manager — multi-file works too).
+  * **Mac → Android**: inside Mac OS, save or drag files onto the
+    "Android" volume; they appear on the Shared files screen immediately,
+    where each file has a share button (send it to any Android app or
+    save it to the device) and a delete button.
+  * Files added while the Mac is running appear on the volume at once —
+    no reboot needed. The volume can be disabled in *Settings → Input &
+    output → Shared folder*.
 * **Emulator screen** — the Mac display fills the available space
   (letter-boxed to the video mode's aspect ratio, or stretched edge to
   edge — see *Settings → Touch input*). A translucent app bar offers
   pause, soft-keyboard, full-screen and shutdown; a bottom strip provides
   sticky Ctrl/Alt/Cmd/Shift modifiers plus Esc, Del, arrows and Enter.
+  A *Shared files* action opens the file transfer screen without leaving
+  the Mac.
 * **Full screen** — the full-screen toolbar action (or *Settings →
   Touch input → Full screen*) hides the app bar and the modifier bar so
   the Mac display covers the whole screen. A small chevron at the top

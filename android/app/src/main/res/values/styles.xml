@@ -25,6 +25,14 @@
         <item name="android:statusBarColor">@android:color/black</item>
     </style>
 
+    <!-- Invisible window for the share-into-Mac activity -->
+    <style name="ReceiveShareTheme" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+
     <style name="AlertDialogTheme" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
         <item name="colorPrimary">@color/accent</item>
         <item name="colorSecondary">@color/accent</item>

@@ -28,6 +28,7 @@ class SettingsActivity : AppCompatActivity() {
         bindFrameskip()
         bindIgnoreSegv()
         bindIgnoreIllegal()
+        bindSharedFolder()
         bindInputMode()
         bindFullscreen()
         bindStretch()
@@ -162,6 +163,14 @@ class SettingsActivity : AppCompatActivity() {
         switch.isChecked = SettingsStore.ignoreIllegal(this)
         switch.setOnCheckedChangeListener { _, checked ->
             SettingsStore.setIgnoreIllegal(this, checked)
+        }
+    }
+
+    private fun bindSharedFolder() {
+        val switch = findViewById<SwitchMaterial>(R.id.switch_shared_folder)
+        switch.isChecked = SettingsStore.sharedFolderEnabled(this)
+        switch.setOnCheckedChangeListener { _, checked ->
+            SettingsStore.setSharedFolderEnabled(this, checked)
         }
     }
 

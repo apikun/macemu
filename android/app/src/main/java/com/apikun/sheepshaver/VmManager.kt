@@ -26,11 +26,19 @@ object VmManager {
     fun vmdir(context: Context): File = File(context.filesDir, "sheepvm")
     fun romFile(context: Context): File = File(vmdir(context), "ROM")
     fun disksDir(context: Context): File = File(vmdir(context), "disks")
+
+    /**
+     * Folder mounted inside Mac OS as the "Android" volume (SheepShaver
+     * extfs): files copied here appear on the Mac desktop, and everything
+     * the Mac writes to that volume lands here for sharing back out.
+     */
+    fun sharedDir(context: Context): File = File(vmdir(context), "shared")
     private fun prefsFile(context: Context): File = File(vmdir(context), "prefs")
 
     fun ensureLayout(context: Context) {
         vmdir(context).mkdirs()
         disksDir(context).mkdirs()
+        sharedDir(context).mkdirs()
     }
 
     fun hasRom(context: Context): Boolean = romFile(context).let { it.exists() && it.length() > 0 }
@@ -123,7 +131,13 @@ object VmManager {
         sb.append("frameskip ").append(config.frameskip).append('\n')
         sb.append("nosound ").append(if (config.soundEnabled) "false" else "true").append('\n')
         sb.append("nonet true\n")
-        sb.append("extfs \n")
+        if (config.sharedFolderEnabled) {
+            // Mounted by the extfs driver as the "Android" volume on the
+            // Mac desktop (files in both directions).
+            sb.append("extfs ").append(sharedDir(context).absolutePath).append('\n')
+        } else {
+            sb.append("extfs \n")
+        }
         sb.append("bootdriver 0\n")
         sb.append("bootdrive 0\n")
         sb.append("ignoresegv ").append(if (config.ignoreSegv) "true" else "false").append('\n')
@@ -144,5 +158,6 @@ object VmManager {
         val ignoreSegv: Boolean,
         val ignoreIllegal: Boolean,
         val cpuClockMhz: Int,
+        val sharedFolderEnabled: Boolean = true,
     )
 }

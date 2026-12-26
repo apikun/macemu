@@ -25,6 +25,23 @@
     <string name="action_settings">Settings</string>
     <string name="action_about">About</string>
 
+    <!-- File transfer (shared folder mounted as the "Android" volume) -->
+    <string name="shared_title">Shared files</string>
+    <string name="shared_card_title">File transfer</string>
+    <string name="shared_card_summary_on">Mounted as the “Android” volume on the Mac desktop</string>
+    <string name="shared_card_summary_off">Shared folder is disabled in Settings</string>
+    <string name="shared_empty">No files yet.\nAdd files from Android and they appear on the Mac desktop — or save from the Mac to the Android volume.</string>
+    <string name="shared_add_files">Add files</string>
+    <string name="shared_share">Share</string>
+    <string name="shared_delete">Delete</string>
+    <string name="shared_delete_title">Delete file?</string>
+    <string name="shared_delete_message">“%1$s” will be removed from the shared folder (the Mac volume reflects this after the next boot).</string>
+    <string name="shared_import_done">Added %1$s to the Mac shared folder</string>
+    <string name="shared_import_failed">Could not import the selected files</string>
+    <string name="shared_importing">Copying to the Mac shared folder…</string>
+    <string name="shared_folder_title">Shared folder</string>
+    <string name="shared_folder_summary">Mount the shared folder as the “Android” volume on the Mac desktop (takes effect after the next boot)</string>
+
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="section_machine">Virtual machine</string>

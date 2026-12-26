@@ -69,6 +69,9 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<View>(R.id.rom_row).setOnClickListener { pickRom.launch(arrayOf("*/*")) }
         findViewById<View>(R.id.add_disk_button).setOnClickListener { pickDisk.launch(arrayOf("*/*")) }
+        findViewById<View>(R.id.shared_row).setOnClickListener {
+            startActivity(Intent(this, SharedFilesActivity::class.java))
+        }
         findViewById<View>(R.id.summary_row).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
@@ -130,6 +133,12 @@ class MainActivity : AppCompatActivity() {
             R.string.boot_summary,
             cfg.ramSizeMb, "${cfg.screenWidth} × ${cfg.screenHeight}",
             if (cfg.soundEnabled) getString(R.string.on) else getString(R.string.off)
+        )
+
+        // File-transfer card
+        findViewById<android.widget.TextView>(R.id.shared_status).setText(
+            if (SettingsStore.sharedFolderEnabled(context)) R.string.shared_card_summary_on
+            else R.string.shared_card_summary_off
         )
     }
 

@@ -23,11 +23,44 @@
             android:parentActivityName=".MainActivity" />
 
         <activity
+            android:name=".SharedFilesActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
+
+        <activity
             android:name=".EmulatorActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode"
             android:screenOrientation="sensorLandscape"
             android:theme="@style/EmulatorTheme" />
-    </application>
 
+        <!-- Share files from any Android app straight into the Mac shared folder -->
+        <activity
+            android:name=".ReceiveShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@style/ReceiveShareTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Share files saved from the Mac back out to Android apps -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
 </manifest>
