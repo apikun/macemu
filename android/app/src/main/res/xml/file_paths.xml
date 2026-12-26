@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Expose the shared folder (files/sheepvm/shared) to other apps through
-  FileProvider, so files saved from the Mac can be shared back out.
+  FileProvider, so files saved from the Mac can be shared back out. The
+  parent sheepvm path also covers boot.log (diagnostics).
 -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <files-path
         name="shared"
         path="sheepvm/shared/" />
+    <files-path
+        name="vm"
+        path="sheepvm/" />
 </paths>

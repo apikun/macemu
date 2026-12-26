@@ -41,7 +41,9 @@ class ReceiveShareActivity : AppCompatActivity() {
             var ok = 0
             for (uri in uris) {
                 val name = VmManager.queryDisplayName(this, uri, "file")
-                val dest = File(VmManager.sharedDir(this), sanitize(name))
+                val dest = VmManager.uniqueDestination(
+                    VmManager.sharedDir(this), VmManager.sanitizeFileName(name)
+                )
                 if (VmManager.importFile(this, uri, dest) > 0) ok++
             }
             runOnUiThread {
@@ -54,7 +56,4 @@ class ReceiveShareActivity : AppCompatActivity() {
             }
         }.start()
     }
-
-    private fun sanitize(name: String): String =
-        name.replace(Regex("[^A-Za-z0-9._ ()-]"), "_").ifBlank { "file" }
 }

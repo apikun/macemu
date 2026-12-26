@@ -41,6 +41,13 @@
     <string name="shared_importing">Copying to the Mac shared folder…</string>
     <string name="shared_folder_title">Shared folder</string>
     <string name="shared_folder_summary">Mount the shared folder as the “Android” volume on the Mac desktop (takes effect after the next boot)</string>
+    <string name="share_bootlog">Share boot log</string>
+    <string name="bootlog_title">Boot log</string>
+    <string name="bootlog_summary">Send the technical boot log (helps diagnose startup problems)</string>
+    <string name="bootlog_missing">No boot log yet — start the Mac once first.</string>
+    <string name="disk_suspicious_title">Not a Mac disk image?</string>
+    <string name="disk_suspicious_message">“%1$s” does not look like a Mac disk image (no Apple partition map or HFS volume header was found). The Mac may fail to boot or hang at startup. Import it anyway?</string>
+    <string name="disk_import_anyway">Import anyway</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>

@@ -134,6 +134,7 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
 
         findViewById<View>(R.id.status_boot_again).setOnClickListener { restartApp() }
         findViewById<View>(R.id.status_close).setOnClickListener { finish() }
+        findViewById<View>(R.id.status_share_log).setOnClickListener { shareBootLog() }
 
         NativeBridge.listener = this
         hideSystemUi()
@@ -211,6 +212,23 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
     private fun showStatus(text: String) {
         statusText.text = text
         statusOverlay.visibility = View.VISIBLE
+        // Offer the boot log whenever the Mac is not running anymore -
+        // it contains the last native milestones before the stop/failure
+        findViewById<View>(R.id.status_share_log).visibility =
+            if (VmManager.bootLogFile(this) != null) View.VISIBLE else View.GONE
+    }
+
+    private fun shareBootLog() {
+        val log = VmManager.bootLogFile(this) ?: return
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            this, "$packageName.fileprovider", log
+        )
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, getString(R.string.share_bootlog)))
     }
 
     // ------------------------------------------------------------------

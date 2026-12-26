@@ -153,13 +153,13 @@ class MainActivity : AppCompatActivity() {
     private fun importDisk(uri: Uri) {
         val name = VmManager.queryDisplayName(this, uri, "disk.img")
         val dest = java.io.File(VmManager.disksDir(this), sanitize(name))
-        performImport(uri, dest, R.string.importing_disk)
+        performImport(uri, dest, R.string.importing_disk, checkDisk = true)
     }
 
     private fun sanitize(name: String): String =
         name.replace(Regex("[^A-Za-z0-9._ ()-]"), "_").ifBlank { "disk.img" }
 
-    private fun performImport(uri: Uri, destination: File, messageRes: Int) {
+    private fun performImport(uri: Uri, destination: File, messageRes: Int, checkDisk: Boolean = false) {
         val dialog = android.app.ProgressDialog(this).apply {
             setMessage(getString(messageRes))
             isIndeterminate = true
@@ -171,8 +171,22 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 dialog.dismiss()
                 if (bytes > 0) {
-                    Snackbar.make(fab, getString(R.string.import_done, destination.name), Snackbar.LENGTH_SHORT)
-                        .show()
+                    if (checkDisk && !VmManager.looksLikeMacDisk(destination)) {
+                        // Imported fine, but there is no Apple disk signature -
+                        // warn instead of letting the Mac choke on it silently
+                        destination.delete()
+                        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                            .setTitle(R.string.disk_suspicious_title)
+                            .setMessage(getString(R.string.disk_suspicious_message, destination.name))
+                            .setPositiveButton(R.string.disk_import_anyway) { _, _ ->
+                                performImport(uri, destination, messageRes, checkDisk = false)
+                            }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show()
+                    } else {
+                        Snackbar.make(fab, getString(R.string.import_done, destination.name), Snackbar.LENGTH_SHORT)
+                            .show()
+                    }
                 } else {
                     Snackbar.make(fab, R.string.import_failed, Snackbar.LENGTH_LONG).show()
                 }

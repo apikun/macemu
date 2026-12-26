@@ -65,6 +65,11 @@
 # include "posix_emu.h"
 #endif
 
+#ifdef __ANDROID__
+// Boot diagnostics (implemented in the SheepShaver Android platform layer)
+extern "C" void android_bootlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+#endif
+
 #define DEBUG 0
 #include "debug.h"
 
@@ -382,10 +387,16 @@ static void cstr2pstr(char *dst, const char *src)
 	}
 }
 
+// Maximum length of a Mac file name (31 chars + terminator)
+const int MAX_MAC_NAME_LENGTH = 31;
+
 // Convert string (no length byte) to C string, length given separately
+// (bounded: never writes more than 32 bytes to dst)
 static void strn2cstr(char *dst, const char *src, int size)
 {
-	while (size--) {
+	if (size > MAX_MAC_NAME_LENGTH)
+		size = MAX_MAC_NAME_LENGTH;	// Names on the Mac are at most 31 chars anyway
+	while (size-- > 0) {
 		char c = *src++;
 		// Note: we are converting Mac '/' characters to host ':' characters here
 		// '/' is not a path separator as this function is only used on object names
@@ -482,11 +493,40 @@ void ExtFSInit(void)
 	if (path != NULL) {
 		strncpy(RootPath, path, MAX_PATH_LENGTH - 1);
 		RootPath[MAX_PATH_LENGTH - 1] = 0;
-		if (stat(RootPath, &root_stat))
+#ifdef __ANDROID__
+		android_bootlog("ExtFSInit: root path '%s'", RootPath);
+		if (strlen(path) >= MAX_PATH_LENGTH - 1)
+			android_bootlog("ExtFSInit: WARNING root path truncated at %d chars", MAX_PATH_LENGTH - 1);
+#endif
+		if (stat(RootPath, &root_stat)) {
+#ifdef __ANDROID__
+			android_bootlog("ExtFSInit: stat failed on root (%s), extfs disabled", strerror(errno));
+#endif
 			return;
-		if (!S_ISDIR(root_stat.st_mode))
+		}
+		if (!S_ISDIR(root_stat.st_mode)) {
+#ifdef __ANDROID__
+			android_bootlog("ExtFSInit: root is not a directory, extfs disabled");
+#endif
 			return;
+		}
 		ready = true;
+#ifdef __ANDROID__
+		{
+			int n = 0;
+			DIR *d = opendir(RootPath);
+			if (d) {
+				struct dirent *de;
+				while ((de = readdir(d)) != NULL) {
+					if (de->d_name[0] == '.')
+						continue;
+					n++;
+				}
+				closedir(d);
+			}
+			android_bootlog("ExtFSInit: ready, %d visible entr%s in root", n, n == 1 ? "y" : "ies");
+		}
+#endif
 	}
 }
 
@@ -525,12 +565,18 @@ void InstallExtFS(void)
 	if (!ready)
 		return;
 
+#ifdef __ANDROID__
+	android_bootlog("InstallExtFS: querying FSM (gestaltFSAttr)");
+#endif
 	// FSM present?
 	r.d[0] = gestaltFSAttr;
 	Execute68kTrap(0xa1ad, &r);	// Gestalt()
 	D(bug("FSAttr %d, %08x\n", r.d[0], r.a[0]));
 	if ((r.d[0] & 0xffff) || !(r.a[0] & (1 << gestaltHasFileSystemManager))) {
 		printf("WARNING: No FSM present, disabling ExtFS\n");
+#ifdef __ANDROID__
+		android_bootlog("InstallExtFS: no FSM present, extfs disabled");
+#endif
 		return;
 	}
 
@@ -540,10 +586,16 @@ void InstallExtFS(void)
 	D(bug("FSMVersion %d, %08x\n", r.d[0], r.a[0]));
 	if ((r.d[0] & 0xffff) || (r.a[0] < 0x0120)) {
 		printf("WARNING: FSM <1.2 found, disabling ExtFS\n");
+#ifdef __ANDROID__
+		android_bootlog("InstallExtFS: FSM too old (%04x), extfs disabled", r.a[0] & 0xffff);
+#endif
 		return;
 	}
 
 	D(bug("FSM present\n"));
+#ifdef __ANDROID__
+	android_bootlog("InstallExtFS: FSM present, installing file system");
+#endif
 
 	// Yes, allocate file system stack
 	r.d[0] = STACK_SIZE;
@@ -755,6 +807,9 @@ void InstallExtFS(void)
 	r.d[0] = 0;					// InstallFS
 	Execute68kTrap(0xa0ac, &r);	// FSMDispatch()
 	D(bug(" InstallFS() returned %d\n", r.d[0]));
+#ifdef __ANDROID__
+	android_bootlog("InstallExtFS: InstallFS returned %d", (int16)r.d[0]);
+#endif
 
 	// Enable HFS component
 	D(bug(" enabling HFS component\n"));
@@ -765,6 +820,9 @@ void InstallExtFS(void)
 	r.d[0] = 5;					// SetFSInfo
 	Execute68kTrap(0xa0ac, &r);	// FSMDispatch()
 	D(bug(" SetFSInfo() returned %d\n", r.d[0]));
+#ifdef __ANDROID__
+	android_bootlog("InstallExtFS: SetFSInfo returned %d", (int16)r.d[0]);
+#endif
 
 	// Mount volume
 	D(bug(" mounting volume\n"));
@@ -775,6 +833,10 @@ void InstallExtFS(void)
 	r.d[0] = 0x41;				// PBVolumeMount
 	Execute68kTrap(0xa260, &r);	// HFSDispatch()
 	D(bug(" PBVolumeMount() returned %d\n", r.d[0]));
+#ifdef __ANDROID__
+	android_bootlog("InstallExtFS: PBVolumeMount returned %d (extfs volume installation %s)",
+		(int16)r.d[0], ((int16)r.d[0] == noErr) ? "OK" : "FAILED");
+#endif
 	return;
 
 fsdat_error:
@@ -2287,6 +2349,20 @@ static int16 fs_get_wd_info(uint32 pb, uint32 vcb)
 // Main dispatch routine
 int16 ExtFSHFS(uint32 vcb, uint16 selectCode, uint32 paramBlock, uint32 globalsPtr, int16 fsid)
 {
+#ifdef __ANDROID__
+	// Boot diagnostics: log the first calls per FSM selector so a hang can
+	// be pinned to the exact File Manager request. After the volume has
+	// been up for a while, tracing is disabled (the counter saturates).
+	static int extfs_hfs_calls = 0;
+	static int extfs_hfs_errs = 0;
+	if (extfs_hfs_calls < 200) {
+		uint16 tw = selectCode & 0xf0ff;
+		android_bootlog("ExtFSHFS call %d: selector %04x%s",
+			extfs_hfs_calls, selectCode, (selectCode & kHFSMask) ? " (hfs)" : "");
+		(void)tw;
+	}
+	extfs_hfs_calls++;
+#endif
 	uint16 trapWord = selectCode & 0xf0ff;
 	bool hfs = (selectCode & kHFSMask) != 0;
 	switch (trapWord) {

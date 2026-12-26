@@ -116,7 +116,9 @@ class SharedFilesActivity : AppCompatActivity() {
             var ok = 0
             for (uri in uris) {
                 val name = VmManager.queryDisplayName(this, uri, "file")
-                val dest = uniqueDestination(VmManager.sharedDir(this), sanitize(name))
+                val dest = VmManager.uniqueDestination(
+                    VmManager.sharedDir(this), VmManager.sanitizeFileName(name)
+                )
                 if (VmManager.importFile(this, uri, dest) > 0) ok++
             }
             runOnUiThread {
@@ -134,24 +136,6 @@ class SharedFilesActivity : AppCompatActivity() {
                 refresh()
             }
         }.start()
-    }
-
-    private fun sanitize(name: String): String =
-        name.replace(Regex("[^A-Za-z0-9._ ()-]"), "_").ifBlank { "file" }
-
-    /** Avoid overwriting: "name.ext" -> "name (2).ext", "name (3).ext", … */
-    private fun uniqueDestination(dir: File, name: String): File {
-        var candidate = File(dir, name)
-        if (!candidate.exists()) return candidate
-        val dot = name.lastIndexOf('.')
-        val base = if (dot > 0) name.substring(0, dot) else name
-        val ext = if (dot > 0) name.substring(dot) else ""
-        var n = 2
-        while (candidate.exists()) {
-            candidate = File(dir, "$base ($n)$ext")
-            n++
-        }
-        return candidate
     }
 
     // ------------------------------------------------------------------

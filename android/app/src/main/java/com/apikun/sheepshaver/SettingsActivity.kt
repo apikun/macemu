@@ -29,6 +29,7 @@ class SettingsActivity : AppCompatActivity() {
         bindIgnoreSegv()
         bindIgnoreIllegal()
         bindSharedFolder()
+        bindBootLog()
         bindInputMode()
         bindFullscreen()
         bindStretch()
@@ -171,6 +172,25 @@ class SettingsActivity : AppCompatActivity() {
         switch.isChecked = SettingsStore.sharedFolderEnabled(this)
         switch.setOnCheckedChangeListener { _, checked ->
             SettingsStore.setSharedFolderEnabled(this, checked)
+        }
+    }
+
+    private fun bindBootLog() {
+        findViewById<android.view.View>(R.id.row_bootlog).setOnClickListener {
+            val log = VmManager.bootLogFile(this)
+            if (log == null) {
+                android.widget.Toast.makeText(this, R.string.bootlog_missing, android.widget.Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this, "$packageName.fileprovider", log
+            )
+            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(android.content.Intent.createChooser(intent, getString(R.string.share_bootlog)))
         }
     }
 

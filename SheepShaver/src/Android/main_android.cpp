@@ -18,7 +18,9 @@
 
 #include <errno.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <string.h>
+#include <time.h>
 
 #include "cpu_emulation.h"
 #include "emul_op.h"
@@ -37,6 +39,9 @@
 #include "thunks.h"
 #include "video.h"
 #include "android_glue.h"
+
+#include <android/log.h>
+#include <stdlib.h>
 
 #define DEBUG 0
 #include "debug.h"
@@ -109,6 +114,59 @@ static uintptr sig_stack = 0;                           // Stack for PowerPC int
 
 static pthread_mutex_t quit_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool quit_in_progress = false;
+
+// Boot diagnostics: everything interesting is appended to <vmdir>/boot.log
+// (and logcat) so a hang or crash can be located from the file alone.
+static pthread_mutex_t bootlog_lock = PTHREAD_MUTEX_INITIALIZER;
+static FILE *bootlog_file = NULL;
+
+extern "C" void android_bootlog_reset(void)
+{
+        pthread_mutex_lock(&bootlog_lock);
+        if (bootlog_file) {
+                fclose(bootlog_file);
+                bootlog_file = NULL;
+        }
+        // Start fresh: drop the previous boot's log
+        const char *vmdir = getenv("SHEEPVM_DIR");
+        if (vmdir && *vmdir) {
+                char path[1024];
+                snprintf(path, sizeof(path), "%s/boot.log", vmdir);
+                remove(path);
+        }
+        pthread_mutex_unlock(&bootlog_lock);
+}
+
+extern "C" void android_bootlog(const char *fmt, ...)
+{
+        va_list ap;
+
+        // Logcat line (bounded)
+        char line[512];
+        va_start(ap, fmt);
+        vsnprintf(line, sizeof(line), fmt, ap);
+        va_end(ap);
+        __android_log_print(ANDROID_LOG_INFO, "SheepShaver", "%s", line);
+
+        // File line with timestamp (best effort, never fatal)
+        pthread_mutex_lock(&bootlog_lock);
+        if (bootlog_file == NULL) {
+                const char *vmdir = getenv("SHEEPVM_DIR");
+                if (vmdir && *vmdir) {
+                        char path[1024];
+                        snprintf(path, sizeof(path), "%s/boot.log", vmdir);
+                        bootlog_file = fopen(path, "a");
+                }
+        }
+        if (bootlog_file) {
+                struct timespec ts;
+                clock_gettime(CLOCK_MONOTONIC, &ts);
+                fprintf(bootlog_file, "[%8ld.%03ld] %s\n",
+                        ts.tv_sec, ts.tv_nsec / 1000000, line);
+                fflush(bootlog_file);
+        }
+        pthread_mutex_unlock(&bootlog_lock);
+}
 
 // SheepShaver data area (Mac side globals)
 uint32  SheepMem::page_size;                            // Size of a native page
@@ -273,6 +331,12 @@ extern "C" int sheepshaver_boot(const char *vmdir, int argc, char **argv)
         RAMBase = 0;
         tzset();
 
+        // Start a fresh boot log (the JNI layer keeps SHEEPVM_DIR in the
+        // environment; getenv() here is enough and re-entrant safe)
+        setenv("SHEEPVM_DIR", vmdir, 1);
+        android_bootlog_reset();
+        android_bootlog("=== SheepShaver %s (Android) boot ===", VERSION);
+
         // Print some info
         printf(GetString(STR_ABOUT_TEXT1), VERSION_MAJOR, VERSION_MINOR);
         printf(" %s\n", GetString(STR_ABOUT_TEXT2));
@@ -280,6 +344,7 @@ extern "C" int sheepshaver_boot(const char *vmdir, int argc, char **argv)
 
         // Read preferences (the Java side wrote vmdir/prefs before starting)
         PrefsInit(vmdir, argc, argv);
+        android_bootlog("prefs read from %s", vmdir);
 
         // Initialize VM system (reserves the Mac address space in one piece)
         vm_init();
@@ -345,16 +410,20 @@ extern "C" int sheepshaver_boot(const char *vmdir, int argc, char **argv)
         }
 
         // Load Mac ROM
+        android_bootlog("loading ROM");
         if (!load_mac_rom())
                 goto quit;
+        android_bootlog("ROM loaded");
 
         // Initialize everything
+        android_bootlog("InitAll() starting");
         if (!InitAll(vmdir))
                 goto quit;
-        D(bug("Initialization complete\n"));
+        android_bootlog("InitAll() complete");
 
         // Write protect ROM
         vm_protect(ROMBaseHost, ROM_AREA_SIZE, VM_PAGE_READ | VM_PAGE_EXECUTE);
+        android_bootlog("ROM write-protected");
 
         // Start 60Hz thread
         tick_thread_cancel = false;
@@ -368,6 +437,7 @@ extern "C" int sheepshaver_boot(const char *vmdir, int argc, char **argv)
         D(bug("NVRAM thread installed (%ld)\n", nvram_thread));
 
         // Tell Java we are up
+        android_bootlog("handing control to Mac OS");
         android_jni_emulator_started();
 
         // Get my thread ID and execute MacOS thread function
@@ -376,6 +446,7 @@ extern "C" int sheepshaver_boot(const char *vmdir, int argc, char **argv)
         emul_func(NULL);
 
 quit:
+        android_bootlog("boot finished (Quit)");
         Quit();
         return 0;
 }

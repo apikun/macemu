@@ -61,6 +61,14 @@ emulator core needs plain file paths.
   * Files added while the Mac is running appear on the volume at once —
     no reboot needed. The volume can be disabled in *Settings → Input &
     output → Shared folder*.
+  * Imported names are sanitized for Mac OS (31-character limit, no
+    leading dots), and importing a file that does not look like a Mac
+    disk image as a *disk image* now asks for confirmation.
+* **Boot log** — every boot writes a technical log (`boot.log` in the VM
+  directory) with milestones from the native emulator (ROM load, driver
+  init, ExtFS install, volume mount, File Manager calls). If the Mac
+  ever fails to start, *Settings → Boot log → Share* (or the button on
+  the failure screen) sends it along for diagnosis.
 * **Emulator screen** — the Mac display fills the available space
   (letter-boxed to the video mode's aspect ratio, or stretched edge to
   edge — see *Settings → Touch input*). A translucent app bar offers

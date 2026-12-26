@@ -51,6 +51,11 @@
 #define DEBUG 0
 #include "debug.h"
 
+#ifdef __ANDROID__
+// Boot diagnostics (implemented in the Android platform layer)
+extern "C" void android_bootlog(const char *fmt, ...);
+#endif
+
 #ifdef ENABLE_MON
 #include "mon.h"
 
@@ -133,7 +138,10 @@ bool InitAll(const char *vmdir)
 	SCSIInit();
 
 	// Init external file system
-	ExtFSInit(); 
+#ifdef __ANDROID__
+	android_bootlog("InitAll: drivers initialized, starting ExtFSInit");
+#endif
+	ExtFSInit();
 
 	// Init ADB
 	ADBInit();

@@ -24,6 +24,13 @@ void android_jni_warning_alert(const char *text);
 void android_jni_emulator_started(void);
 void android_jni_emulator_quit(void);
 
+/* Boot diagnostics: log to logcat AND to <vmdir>/boot.log so users can
+   report what happened before a hang or crash. Implemented in
+   main_android.cpp. Thread-safe (serialized by an internal mutex). */
+void android_bootlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+/* Re-open the boot log for a fresh boot (truncates the file) */
+void android_bootlog_reset(void);
+
 /* Implemented in main_android.cpp: boot the emulator on the current thread.
    Returns only through Quit() (siglongjmp to the caller's saved context). */
 int  sheepshaver_boot(const char *vmdir, int argc, char **argv);

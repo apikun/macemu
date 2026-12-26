@@ -108,6 +108,74 @@ object VmManager {
     }
 
     /**
+     * Make a file name safe for the Mac shared folder: keep only characters
+     * that both file systems accept, and never return a dot-file (extfs
+     * hides those from Mac OS, so the file would be invisible on the Mac).
+     * Names are also capped at 31 characters (the Mac OS limit).
+     */
+    fun sanitizeFileName(name: String): String {
+        var cleaned = name.replace(Regex("[^A-Za-z0-9._ ()-]"), "_")
+        cleaned = cleaned.trimStart('.').replace(Regex("^_+"), "")
+        if (cleaned.isBlank()) return "file"
+        // Keep the extension: truncate the base, not the suffix
+        val dot = cleaned.lastIndexOf('.')
+        return if (dot > 0 && cleaned.length > 31) {
+            val ext = cleaned.substring(dot)
+            val base = cleaned.substring(0, dot).take(31 - ext.length).trimEnd()
+            (base + ext).ifBlank { "file" }
+        } else if (dot <= 0 && cleaned.length > 31) {
+            cleaned.take(31).trimEnd()
+        } else {
+            cleaned
+        }
+    }
+
+    /** Boot log written by the native side (null if no boot happened yet). */
+    fun bootLogFile(context: Context): File? =
+        File(vmdir(context), "boot.log").takeIf { it.exists() && it.length() > 0 }
+
+    /**
+     * Cheap heuristic: does this look like a Mac disk image at all?
+     * Checks for a Driver Descriptor Map ("ER" at 0), an Apple Partition
+     * Map ("PM" at 512) or an HFS/HFS+ volume header ("BD"/"H+"/"HX" at
+     * 1024). Random files (photos, PDFs...) fail all three, and the Mac
+     * would try to mount them as garbage disks - which can hang the boot.
+     */
+    fun looksLikeMacDisk(file: File): Boolean {
+        if (file.length() < 1024 + 2) return false
+        return try {
+            java.io.RandomAccessFile(file, "r").use { raf ->
+                fun sig(off: Long): Int {
+                    raf.seek(off)
+                    return raf.read() shl 8 or raf.read()
+                }
+                val dd = sig(0)
+                if (dd == 0x4552) return true            // "ER" driver descriptor map
+                if (file.length() >= 512 + 2 && sig(512) == 0x504d) return true  // "PM" partition map
+                val vh = sig(1024)
+                vh == 0x4244 || vh == 0x482b || vh == 0x4858  // "BD" HFS, "H+"/"HX" HFS+
+            }
+        } catch (e: IOException) {
+            true // unreadable? don't block the import, the boot log will tell
+        }
+    }
+
+    /** Avoid overwriting: "name.ext" -> "name (2).ext", "name (3).ext", … */
+    fun uniqueDestination(dir: File, name: String): File {
+        var candidate = File(dir, name)
+        if (!candidate.exists()) return candidate
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var n = 2
+        while (candidate.exists()) {
+            candidate = File(dir, "$base ($n)$ext")
+            n++
+        }
+        return candidate
+    }
+
+    /**
      * Write the textual preferences file read by the native side.
      * This is regenerated right before every boot so it always matches
      * the current UI settings.
