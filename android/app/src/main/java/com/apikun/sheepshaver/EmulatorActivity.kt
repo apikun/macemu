@@ -5,12 +5,19 @@
  * requested video mode), feeds touch/pen/mouse/keyboard input to the
  * emulator and offers a translucent Material app bar plus a row of
  * on-screen Mac modifier keys.
+ *
+ * Touch input works in two modes (Settings → Touch input):
+ *  - Virtual touchpad (default): the whole surface is a relative touchpad
+ *    with tap-to-click, two-finger right-click/scroll and hold-to-drag.
+ *  - Direct touch: the Mac pointer follows the finger 1:1.
+ *
+ * Full screen hides the app bar and the modifier bar edge to edge; a small
+ * chevron at the top-right (or the BACK key) brings them back.
  */
 package com.apikun.sheepshaver
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.graphics.Rect
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
@@ -19,11 +26,11 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
@@ -35,6 +42,7 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
     private lateinit var macView: MacSurfaceView
     private lateinit var toolbar: Toolbar
     private lateinit var modifiers: View
+    private lateinit var fullscreenHandle: ImageButton
     private lateinit var statusOverlay: View
     private lateinit var statusText: TextView
     private lateinit var hiddenInput: EditText
@@ -43,8 +51,10 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
     private var macHeight = 600
 
     private val stickyKeys = HashMap<Int, Boolean>()   // keycode -> engaged
-    private var secondFingerDown = false
     private var bootedHere = false
+
+    /** Relative touchpad over the whole Mac surface (input mode: touchpad). */
+    private var touchpad: VirtualTouchpad? = null
 
     // ------------------------------------------------------------------
     // Lifecycle
@@ -62,6 +72,7 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
         macView = findViewById(R.id.mac_surface)
         toolbar = findViewById(R.id.emulator_toolbar)
         modifiers = findViewById(R.id.modifier_bar)
+        fullscreenHandle = findViewById(R.id.fullscreen_handle)
         statusOverlay = findViewById(R.id.status_overlay)
         statusText = findViewById(R.id.status_text)
         hiddenInput = findViewById(R.id.hidden_input)
@@ -71,6 +82,7 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
         supportActionBar?.setDisplayHomeAsUpEnabled(false)
 
         macView.setAspectRatio(macWidth, macHeight)
+        macView.setStretch(SettingsStore.stretchFullscreen(this))
         macView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 NativeBridge.nativeSetSurface(holder.surface)
@@ -99,6 +111,10 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
                     toggleSoftKeyboard()
                     true
                 }
+                R.id.action_fullscreen -> {
+                    setFullscreen(!isFullscreen)
+                    true
+                }
                 R.id.action_about -> {
                     AboutDialog.show(this)
                     true
@@ -110,12 +126,16 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
                 else -> false
             }
         }
+        fullscreenHandle.setOnClickListener { setFullscreen(false) }
 
         findViewById<View>(R.id.status_boot_again).setOnClickListener { restartApp() }
         findViewById<View>(R.id.status_close).setOnClickListener { finish() }
 
         NativeBridge.listener = this
         hideSystemUi()
+        if (SettingsStore.fullscreenOnStart(this)) {
+            setFullscreen(true)
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
@@ -204,21 +224,76 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
                 )
     }
 
+    var isFullscreen = false
+        private set
+
+    /** Hide the app bar and the modifier bar, edge to edge. */
+    private fun setFullscreen(on: Boolean) {
+        isFullscreen = on
+        hideSystemUi()
+        if (on) {
+            toolbar.visibility = View.GONE
+            modifiers.visibility = View.GONE
+            fullscreenHandle.visibility = View.VISIBLE
+            surfaceContainer.updateLayoutParams(
+                top = 0, bottom = 0
+            )
+        } else {
+            toolbar.visibility = View.VISIBLE
+            modifiers.visibility = View.VISIBLE
+            fullscreenHandle.visibility = View.GONE
+            surfaceContainer.updateLayoutParams(
+                top = resources.getDimensionPixelSize(R.dimen.toolbar_height),
+                bottom = resources.getDimensionPixelSize(R.dimen.modifier_bar_height)
+            )
+        }
+        // Release sticky modifiers that are no longer visible.
+        releaseStickyKeys()
+    }
+
+    private fun releaseStickyKeys() {
+        for ((keycode, engaged) in stickyKeys) {
+            if (engaged) NativeBridge.nativeKey(keycode, false)
+        }
+        stickyKeys.clear()
+        for (id in intArrayOf(R.id.mod_ctrl, R.id.mod_alt, R.id.mod_cmd, R.id.mod_shift)) {
+            findViewById<View>(id)?.isActivated = false
+        }
+    }
+
     // ------------------------------------------------------------------
     // Input: touch / pen / mouse
     // ------------------------------------------------------------------
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupInput() {
-        macView.setOnTouchListener { _, event -> handleTouch(event) }
+        if (SettingsStore.touchpadEnabled(this)) {
+            val pad = VirtualTouchpad(macView, object : VirtualTouchpad.Sink {
+                override fun pointerMove(x: Int, y: Int) {
+                    NativeBridge.nativeMouseMotion(x, y)
+                }
+
+                override fun button(button: Int, down: Boolean) {
+                    NativeBridge.nativeMouseButton(button, down)
+                }
+
+                override fun wheel(dy: Int) {
+                    NativeBridge.nativeWheel(dy)
+                }
+            })
+            touchpad = pad
+            macView.setOnTouchListener { _, event -> pad.onTouchEvent(event) }
+        } else {
+            macView.setOnTouchListener { _, event -> handleDirectTouch(event) }
+        }
     }
 
-    private fun handleTouch(event: MotionEvent): Boolean {
+    /** Legacy behaviour: the Mac pointer jumps to wherever the finger is. */
+    private fun handleDirectTouch(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN && event.pointerCount == 2) {
                     // Second finger = right click
-                    secondFingerDown = true
                     NativeBridge.nativeMouseButton(1, true)
                     NativeBridge.nativeMouseButton(1, false)
                 } else if (event.actionIndex == 0) {
@@ -236,7 +311,6 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
                 if (event.actionMasked == MotionEvent.ACTION_UP) {
                     sendMousePosition(event.x, event.y)
                     NativeBridge.nativeMouseButton(0, false)
-                    secondFingerDown = false
                 }
                 return true
             }
@@ -263,6 +337,10 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
                 NativeBridge.nativeWheel(if (vscroll > 0) 1 else -1)
                 return true
             }
+        } else if (event.action == MotionEvent.ACTION_HOVER_MOVE) {
+            // Physical mouse / pen hovering over the surface (any input mode).
+            sendMousePosition(event.x, event.y)
+            return true
         }
         return super.dispatchGenericMotionEvent(event)
     }
@@ -270,7 +348,11 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_UP) {
-                confirmQuit()
+                if (isFullscreen) {
+                    setFullscreen(false)
+                } else {
+                    confirmQuit()
+                }
             }
             return true
         }
@@ -398,6 +480,14 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
     }
 }
 
+/** Update the top/bottom margins of a FrameLayout child without touching left/right. */
+private fun View.updateLayoutParams(top: Int, bottom: Int) {
+    val lp = layoutParams as? FrameLayout.LayoutParams ?: return
+    lp.topMargin = top
+    lp.bottomMargin = bottom
+    layoutParams = lp
+}
+
 /**
  * SurfaceView that keeps the aspect ratio of the Mac video mode,
  * letter-boxed inside the available space.
@@ -409,6 +499,7 @@ class MacSurfaceView @JvmOverloads constructor(
 
     private var aspectW = 4
     private var aspectH = 3
+    private var stretch = false
 
     fun setAspectRatio(w: Int, h: Int) {
         if (w > 0 && h > 0) {
@@ -418,11 +509,19 @@ class MacSurfaceView @JvmOverloads constructor(
         }
     }
 
+    /** true = fill the available space, ignoring the video mode aspect ratio. */
+    fun setStretch(on: Boolean) {
+        if (stretch != on) {
+            stretch = on
+            requestLayout()
+        }
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val availableW = MeasureSpec.getSize(widthMeasureSpec)
         val availableH = MeasureSpec.getSize(heightMeasureSpec)
         var w = availableW
-        var h = (w * aspectH / aspectW)
+        var h = if (stretch) availableH else (w * aspectH / aspectW)
         if (h > availableH) {
             h = availableH
             w = h * aspectW / aspectH

@@ -11,4 +11,10 @@
     <dimen name="card_corner">2dp</dimen>
     <dimen name="fab_size">56dp</dimen>
     <dimen name="fab_margin">16dp</dimen>
+
+    <!-- Emulator screen -->
+    <dimen name="toolbar_height">48dp</dimen>
+    <dimen name="modifier_bar_height">56dp</dimen>
+    <dimen name="fullscreen_handle_size">40dp</dimen>
+    <dimen name="fullscreen_handle_margin">8dp</dimen>
 </resources>

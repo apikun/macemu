@@ -45,6 +45,7 @@
     <string name="ignoresegv_summary">Keep running when the Mac touches memory it should not (can hide real errors)</string>
     <string name="ignoreillegal_title">Skip illegal instructions</string>
     <string name="ignoreillegal_summary">Continue past unsupported PowerPC instructions (experimental)</string>
+    <string name="section_input">Touch input</string>
 
     <!-- Emulator -->
     <string name="action_pause">Pause</string>
@@ -65,6 +66,19 @@
     <string name="mod_alt">Alt</string>
     <string name="mod_cmd">Cmd</string>
     <string name="mod_shift">Shift</string>
+
+    <!-- Virtual touchpad &amp; full screen -->
+    <string name="touchpad_title">Virtual touchpad</string>
+    <string name="touchpad_summary">Glide a finger to move the mouse pointer, tap to click, tap with two fingers to right-click, drag with two fingers to scroll, hold and drag to move the pointer with the button held</string>
+    <string name="fullscreen_title">Full screen</string>
+    <string name="fullscreen_summary">Hide the app bar and the modifier keys, edge to edge</string>
+    <string name="stretch_title">Stretch to fill the screen</string>
+    <string name="stretch_summary">In full screen, scale the Mac display to the whole screen instead of keeping 4:3 bars</string>
+    <string name="action_fullscreen">Full screen</string>
+    <string name="action_exit_fullscreen">Exit full screen</string>
+    <string name="input_mode_title">Input mode</string>
+    <string name="input_mode_touchpad">Virtual touchpad</string>
+    <string name="input_mode_direct">Direct touch (pointer follows the finger)</string>
 
     <!-- About -->
     <string name="about_title">About SheepShaver</string>

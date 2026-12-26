@@ -48,14 +48,32 @@ emulator core needs plain file paths.
 
 * **Home screen** — ROM card, disk image list, configuration summary and
   the pink FAB that boots the Mac.
-* **Emulator screen** — the Mac display fills the screen (letter-boxed to
-  the video mode's aspect ratio). A translucent app bar offers pause,
-  soft-keyboard and shutdown; a bottom strip provides sticky
-  Ctrl/Alt/Cmd/Shift modifiers plus Esc, Del, arrows and Enter.
+* **Emulator screen** — the Mac display fills the available space
+  (letter-boxed to the video mode's aspect ratio, or stretched edge to
+  edge — see *Settings → Touch input*). A translucent app bar offers
+  pause, soft-keyboard, full-screen and shutdown; a bottom strip provides
+  sticky Ctrl/Alt/Cmd/Shift modifiers plus Esc, Del, arrows and Enter.
+* **Full screen** — the full-screen toolbar action (or *Settings →
+  Touch input → Full screen*) hides the app bar and the modifier bar so
+  the Mac display covers the whole screen. A small chevron at the top
+  right, or the BACK key, brings the bars back. *Stretch to fill the
+  screen* scales the display to the exact screen size instead of keeping
+  the 4:3 letterbox.
+* **Virtual touchpad** (default) — the emulator surface behaves like a
+  laptop touchpad:
+  * glide one finger to move the mouse pointer (relative, the pointer
+    stays where you left it);
+  * tap to click, double-tap to double-click;
+  * press and hold, then glide, to drag with the button held;
+  * tap with two fingers to right-click, glide with two fingers to
+    scroll;
+  * tap with three fingers to middle-click.
+  Prefer the pointer to jump to your finger? Switch *Settings → Touch
+  input → Input mode* to *Direct touch*.
 * **Input**
-  * Touch: drag to move the mouse, tap to click, second finger = right
-    click, two-finger scroll on scroll wheels.
-  * Hardware keyboards and mice work as on a desktop.
+  * Touch: virtual touchpad (default) or direct touch — see above.
+  * Hardware keyboards and mice work as on a desktop (including hover
+    and scroll wheels).
   * The soft keyboard is typed through a hidden input field.
 * **Video modes** — the Monitors control panel inside Mac OS can switch
   between all classic resolutions up to your device's screen size and

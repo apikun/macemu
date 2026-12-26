@@ -27,7 +27,7 @@
     <androidx.appcompat.widget.Toolbar
         android:id="@+id/emulator_toolbar"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="@dimen/toolbar_height"
         android:layout_gravity="top"
         android:background="@color/emulatorBar"
         android:theme="@style/ThemeOverlay.MaterialComponents.Dark.ActionBar"
@@ -35,10 +35,23 @@
         app:titleTextAppearance="@style/ToolbarTitle"
         app:titleTextColor="@color/white" />
 
+    <!-- Peek handle shown only in full screen: tap to bring the app bar back -->
+    <ImageButton
+        android:id="@+id/fullscreen_handle"
+        android:layout_width="@dimen/fullscreen_handle_size"
+        android:layout_height="@dimen/fullscreen_handle_size"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="@dimen/fullscreen_handle_margin"
+        android:layout_marginEnd="@dimen/fullscreen_handle_margin"
+        android:background="@drawable/fullscreen_handle_bg"
+        android:contentDescription="@string/action_exit_fullscreen"
+        android:src="@drawable/ic_chevron_down"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/modifier_bar"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="@dimen/modifier_bar_height"
         android:layout_gravity="bottom"
         android:background="@color/modifierBar"
         android:gravity="center_vertical"

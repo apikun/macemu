@@ -72,6 +72,27 @@ object SettingsStore {
     fun setCpuClockMhz(context: Context, mhz: Int) =
         prefs(context).edit().putInt("cpuclock", mhz).apply()
 
+    /** Input mode: true = virtual touchpad (relative), false = direct touch. */
+    fun touchpadEnabled(context: Context): Boolean =
+        prefs(context).getBoolean("touchpad", true)
+
+    fun setTouchpadEnabled(context: Context, on: Boolean) =
+        prefs(context).edit().putBoolean("touchpad", on).apply()
+
+    /** Start the emulator directly in full-screen mode. */
+    fun fullscreenOnStart(context: Context): Boolean =
+        prefs(context).getBoolean("fullscreen_on_start", true)
+
+    fun setFullscreenOnStart(context: Context, on: Boolean) =
+        prefs(context).edit().putBoolean("fullscreen_on_start", on).apply()
+
+    /** In full screen, stretch the Mac display to fill the screen (ignore aspect ratio). */
+    fun stretchFullscreen(context: Context): Boolean =
+        prefs(context).getBoolean("stretch_fullscreen", false)
+
+    fun setStretchFullscreen(context: Context, on: Boolean) =
+        prefs(context).edit().putBoolean("stretch_fullscreen", on).apply()
+
     /** Build the boot configuration passed to the native side. */
     fun bootConfig(context: Context): VmManager.BootConfig {
         val mode = SCREEN_MODES[screenModeIndex(context).coerceIn(0, SCREEN_MODES.size - 1)]

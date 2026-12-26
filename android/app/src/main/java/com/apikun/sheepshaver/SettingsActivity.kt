@@ -28,6 +28,9 @@ class SettingsActivity : AppCompatActivity() {
         bindFrameskip()
         bindIgnoreSegv()
         bindIgnoreIllegal()
+        bindInputMode()
+        bindFullscreen()
+        bindStretch()
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -159,6 +162,51 @@ class SettingsActivity : AppCompatActivity() {
         switch.isChecked = SettingsStore.ignoreIllegal(this)
         switch.setOnCheckedChangeListener { _, checked ->
             SettingsStore.setIgnoreIllegal(this, checked)
+        }
+    }
+
+    private fun bindInputMode() {
+        val view = findViewById<android.view.View>(R.id.row_touchpad)
+        val text = summary(R.id.row_touchpad_summary)
+        fun refresh() {
+            text.text = getString(
+                if (SettingsStore.touchpadEnabled(this)) R.string.input_mode_touchpad
+                else R.string.input_mode_direct
+            )
+        }
+        refresh()
+        view.setOnClickListener {
+            val options = booleanArrayOf(true, false)  // touchpad, direct
+            val labels = arrayOf(
+                getString(R.string.input_mode_touchpad),
+                getString(R.string.input_mode_direct)
+            )
+            val current = if (SettingsStore.touchpadEnabled(this)) 0 else 1
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.input_mode_title)
+                .setSingleChoiceItems(labels, current) { dialog, which ->
+                    SettingsStore.setTouchpadEnabled(this, options[which])
+                    refresh()
+                    dialog.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
+    private fun bindFullscreen() {
+        val switch = findViewById<SwitchMaterial>(R.id.switch_fullscreen)
+        switch.isChecked = SettingsStore.fullscreenOnStart(this)
+        switch.setOnCheckedChangeListener { _, checked ->
+            SettingsStore.setFullscreenOnStart(this, checked)
+        }
+    }
+
+    private fun bindStretch() {
+        val switch = findViewById<SwitchMaterial>(R.id.switch_stretch)
+        switch.isChecked = SettingsStore.stretchFullscreen(this)
+        switch.setOnCheckedChangeListener { _, checked ->
+            SettingsStore.setStretchFullscreen(this, checked)
         }
     }
 }
