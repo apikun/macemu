@@ -123,6 +123,13 @@ object SettingsStore {
     fun setBootFromCd(context: Context, on: Boolean) =
         prefs(context).edit().putBoolean("boot_from_cd", on).apply()
 
+    /** Wall clock of the last automatic (Mac-requested) reboot. */
+    fun lastAutoRebootAt(context: Context): Long =
+        prefs(context).getLong("last_auto_reboot_at", 0L)
+
+    fun setLastAutoRebootAt(context: Context, at: Long) =
+        prefs(context).edit().putLong("last_auto_reboot_at", at).apply()
+
     /** Build the boot configuration passed to the native side. */
     fun bootConfig(context: Context): VmManager.BootConfig {
         val mode = SCREEN_MODES[screenModeIndex(context).coerceIn(0, SCREEN_MODES.size - 1)]

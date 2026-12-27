@@ -203,7 +203,41 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
     }
 
     override fun onQuit() {
-        runOnUiThread { showStatus(getString(R.string.mac_stopped)) }
+        runOnUiThread {
+            if (NativeBridge.nativeWasReboot()) {
+                // The Mac asked to Restart (e.g. after a disk check or the
+                // installer finishing): boot again right away, like real
+                // hardware. The fresh app process regenerates the prefs, so
+                // a system that was just installed to the hard disk now
+                // boots from there instead of the install CD.
+                val now = System.currentTimeMillis()
+                if (now - SettingsStore.lastAutoRebootAt(this) > REBOOT_GUARD_MS) {
+                    SettingsStore.setLastAutoRebootAt(this, now)
+                    // The installer just made the hard disk bootable: stop
+                    // forcing the CD, or the Mac would boot the installer
+                    // (and its disk check) forever.
+                    if (SettingsStore.bootFromCd(this) && VmManager.hasBootableHardDisk(this)) {
+                        SettingsStore.setBootFromCd(this, false)
+                    }
+                    showStatus(getString(R.string.mac_rebooting))
+                    restartApp(autoBoot = true)
+                    return@runOnUiThread
+                }
+                // Restart requested suspiciously fast after the previous
+                // one: stop cycling and let the user look at the boot log.
+            }
+            showStatus(getString(R.string.mac_stopped))
+        }
+    }
+
+    companion object {
+        /** Guard against reboot loops: min distance between auto reboots.
+         *  A Mac that restarts again within 15 s of the last auto reboot
+         *  never got far enough to be usable - treat it as stuck. */
+        private const val REBOOT_GUARD_MS = 15_000L
+
+        /** Extra on the launch intent: go straight into the emulator. */
+        const val EXTRA_AUTO_BOOT = "auto_boot"
     }
 
     override fun onError(message: String) {
@@ -560,13 +594,17 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
             .show()
     }
 
-    /** Only one emulator boot per process: restart the app to boot again. */
-    private fun restartApp() {
+    /** Only one emulator boot per process: restart the app to boot again.
+     *  With [autoBoot] the launcher drops straight back into the emulator
+     *  (used when the Mac itself asked to restart). */
+    private fun restartApp(autoBoot: Boolean = false) {
         val intent = packageManager.getLaunchIntentForPackage(packageName)
         intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        if (autoBoot) intent?.putExtra(EXTRA_AUTO_BOOT, true)
         startActivity(intent)
         Runtime.getRuntime().exit(0)
     }
+
 }
 
 /** Update the top/bottom margins of a FrameLayout child without touching left/right. */

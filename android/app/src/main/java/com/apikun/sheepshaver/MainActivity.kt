@@ -85,6 +85,14 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshUi()
+        // Coming back from a Mac-requested Restart: drop straight into
+        // the emulator again instead of the home screen.
+        if (intent?.getBooleanExtra(EmulatorActivity.EXTRA_AUTO_BOOT, false) == true &&
+            VmManager.hasRom(this)
+        ) {
+            intent.removeExtra(EmulatorActivity.EXTRA_AUTO_BOOT)
+            startEmulator()
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {

@@ -163,6 +163,14 @@ Java_com_apikun_sheepshaver_NativeBridge_nativeIsRunning(JNIEnv *env, jobject th
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_com_apikun_sheepshaver_NativeBridge_nativeWasReboot(JNIEnv *env, jobject thiz)
+{
+	// True when the last stop was a MacOS "Restart" (OP_REBOOT) rather
+	// than a shutdown; read-and-clear.
+	return android_take_reboot_requested() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_apikun_sheepshaver_NativeBridge_nativeStart(JNIEnv *env, jobject thiz, jstring vmdir)
 {
 	// Cache the bridge instance and callback method IDs

@@ -97,6 +97,7 @@
     <string name="mac_running">Mac is running</string>
     <string name="mac_paused">Mac is paused</string>
     <string name="mac_stopped">The Mac has shut down.</string>
+    <string name="mac_rebooting">The Mac is restarting…</string>
     <string name="mac_shutting_down">Shutting down…</string>
     <string name="mac_start_failed">Could not start the emulator.</string>
     <string name="status_boot_again">Boot again</string>

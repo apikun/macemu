@@ -348,9 +348,14 @@ void CheckLoad(uint32 type, int16 id, uint16 *p, uint32 size)
 				p[4] = htons(0x6026);
 				D(bug(" patch 1 applied\n"));
 			} else if (PM(0,0x41e8) && PM(1,0x0374) && PM(2,0xfc1e)) {
-				// Don't call FC1E opcode (7.6, 7.6.1, 8.0, 8.1, 8.5, 8.6)
-				p[2] = htons(M68K_NOP);
-				D(bug(" patch 2 applied\n"));
+				// Restart: call our REBOOT opcode instead of FC1E
+				// (7.6, 7.6.1, 8.0, 8.1, 8.5, 8.6). Desktop SheepShaver
+				// NOPs this out and the shutdown manager then powers the
+				// "machine" off, which on Android reads as a crash-ish
+				// "Mac OS has shutdown". We flag the reboot instead so the
+				// app can restart the Mac transparently.
+				p[2] = htons(M68K_EMUL_OP_REBOOT);
+				D(bug(" patch 2 applied (reboot op)\n"));
 			} else if (PM(0,0x700a) && PM(1,0xfe0a)) {
 				// Don't call FE0A opcode (7.6, 7.6.1, 8.0, 8.1, 8.5, 8.6, 9.0)
 				p[1] = htons(0x2008);	// move.l a0,d0

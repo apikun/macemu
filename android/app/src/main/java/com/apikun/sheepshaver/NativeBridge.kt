@@ -32,6 +32,13 @@ object NativeBridge {
 
     external fun nativeIsRunning(): Boolean
 
+    /**
+     * True when the last stop was the Mac asking to Restart (e.g. after a
+     * disk check) rather than a plain shutdown. Read-and-clear: a second
+     * call returns false.
+     */
+    external fun nativeWasReboot(): Boolean
+
     /** Mouse position in 1/10000 fractions of the Mac screen. */
     external fun nativeMouseMotion(x: Int, y: Int)
 

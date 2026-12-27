@@ -38,6 +38,11 @@ int  sheepshaver_boot(const char *vmdir, int argc, char **argv);
 /* Request that the currently running emulator instance quits */
 void sheepshaver_request_quit(void);
 
+/* Reboot bookkeeping (implemented in main_android.cpp): set from the
+   OP_REBOOT emul op when MacOS restarts; atomically read-and-clear. */
+void android_set_reboot_requested(void);
+int  android_take_reboot_requested(void);
+
 /* Freeze/unfreeze the 60Hz interrupt source ("pause" the Mac) */
 void android_emulator_set_tick_inhibit(int inhibit);
 

@@ -52,6 +52,11 @@
 
 extern bool tick_inhibit;
 
+#ifdef __ANDROID__
+// Implemented in the SheepShaver Android platform layer (main_android.cpp)
+extern "C" void android_set_reboot_requested(void);
+#endif
+
 void PlayStartupSound();
 
 // TVector of MakeExecutable
@@ -307,6 +312,19 @@ void EmulOp(M68kRegisters *r, uint32 pc, int selector)
 				MakeExecutable(0, DR_EMULATOR_BASE, DR_EMULATOR_SIZE);
 			}
 			tick_inhibit = false;
+			break;
+
+		case OP_REBOOT:				// MacOS wants to reboot
+			// Reached from the Shutdown Manager's restart path (gpch 750,
+			// FC1E site). Flag the request; QuitEmulator() below unwinds
+			// cleanly (NVRAM is saved, disks are closed and flushed by
+			// ExitAll()), and the Android glue re-boots the Mac instead of
+			// showing "Mac OS has shutdown".
+			D(bug("*** REBOOT requested ***\n"));
+#ifdef __ANDROID__
+			android_set_reboot_requested();
+#endif
+			QuitEmulator();
 			break;
 
 		case OP_IRQ:			// Level 1 interrupt

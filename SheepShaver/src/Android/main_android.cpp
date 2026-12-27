@@ -80,6 +80,28 @@ extern "C" {
 
 bool tick_inhibit = false;                              // Flag: inhibit 60Hz interrupt generation ("pause")
 
+// Set when MacOS asked for a reboot (OP_REBOOT) rather than a plain
+// shutdown; the JNI layer turns this into an automatic re-boot of the
+// Mac instead of dropping back to the "Mac OS has shutdown" screen.
+static pthread_mutex_t reboot_lock = PTHREAD_MUTEX_INITIALIZER;
+static bool reboot_requested = false;
+
+extern "C" void android_set_reboot_requested(void)
+{
+        pthread_mutex_lock(&reboot_lock);
+        reboot_requested = true;
+        pthread_mutex_unlock(&reboot_lock);
+        android_bootlog("Mac OS requested a reboot");
+}
+
+extern "C" int android_take_reboot_requested(void)
+{
+        pthread_mutex_lock(&reboot_lock);
+        bool r = reboot_requested;
+        reboot_requested = false;
+        pthread_mutex_unlock(&reboot_lock);
+        return r ? 1 : 0;
+}
 /*
  *  Memory management helpers
  */

@@ -62,13 +62,57 @@ object VmManager {
         listDisks(context).any { isCdImage(it.name) }
 
     /**
-     * Is at least one hard-disk image attached that already carries a Mac
-     * file system (Apple partition map or HFS/HFS+ volume header)? Blank
-     * disks created for a fresh install have neither until Drive Setup
-     * initializes them, so they do not count as bootable.
+     * Is at least one hard-disk image attached the Mac could actually
+     * BOOT from? This needs a Mac file system WITH a System Folder,
+     * detected via the volume's boot blocks ("LK" signature at the volume
+     * start) - the Mac OS installer writes them when it installs a
+     * system. A disk that was only initialized (Drive Setup done,
+     * installer not yet run) has zeroed boot blocks and does NOT count:
+     * the Mac would just show the flashing question mark, so we keep
+     * booting the install CD for it.
      */
     fun hasBootableHardDisk(context: Context): Boolean =
-        listDisks(context).any { !isCdImage(it.name) && looksLikeMacDisk(it) }
+        listDisks(context).any { !isCdImage(it.name) && hasBootBlocks(it) }
+
+    /** Does the image contain an HFS/HFS+ volume whose boot blocks are present? */
+    private fun hasBootBlocks(file: File): Boolean {
+        if (!looksLikeMacDisk(file)) return false
+        return try {
+            java.io.RandomAccessFile(file, "r").use { raf ->
+                fun u16(off: Long): Int {
+                    raf.seek(off)
+                    return raf.read() shl 8 or raf.read()
+                }
+                // Bare HFS/HFS+ volume: boot blocks at the very start
+                if (u16(0) == 0x4C4B) return true    // "LK"
+                // Apple Partition Map: find Apple_HFS partitions and check
+                // the boot blocks at each partition start
+                var entry = 512L
+                while (entry + 88 <= file.length()) {
+                    if (u16(entry) != 0x504D) break   // "PM"
+                    val typeBytes = ByteArray(32)
+                    raf.seek(entry + 48)
+                    raf.readFully(typeBytes)
+                    val type = String(typeBytes, 0, typeBytes.indexOf(0).takeIf { it >= 0 } ?: 32, Charsets.US_ASCII)
+                    val start = u32At(raf, entry + 8) * 512
+                    if (type == "Apple_HFS" && start > 0 && start + 2 <= file.length() &&
+                        u16(start) == 0x4C4B
+                    ) return true
+                    entry += 512
+                }
+                false
+            }
+        } catch (e: IOException) {
+            false // unreadable: assume not bootable (the boot log will tell)
+        }
+    }
+
+    private fun u32At(raf: java.io.RandomAccessFile, off: Long): Long {
+        raf.seek(off)
+        var v = 0L
+        repeat(4) { v = (v shl 8) or raf.read().toLong() }
+        return v
+    }
 
     /**
      * Create a blank (uninitialized) disk image for installing Mac OS
