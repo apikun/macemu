@@ -39,6 +39,12 @@ object NativeBridge {
      */
     external fun nativeWasReboot(): Boolean
 
+    /**
+     * Set the upstream DNS server used by the slirp NAT (read from the
+     * device's active network). Call before nativeStart().
+     */
+    external fun nativeSetDns(dns: String)
+
     /** Mouse position in 1/10000 fractions of the Mac screen. */
     external fun nativeMouseMotion(x: Int, y: Int)
 

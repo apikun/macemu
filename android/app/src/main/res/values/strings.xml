@@ -80,6 +80,10 @@
     <string name="frameskip_n">Every %1$dth frame</string>
     <string name="sound_title">Sound output</string>
     <string name="sound_summary">Mac audio through the device speaker</string>
+    <string name="network_title">Networking (NAT)</string>
+    <string name="network_summary">Give the Mac internet access through your connection (DHCP, see Help)</string>
+    <string name="network_help_title">Setting up the network in Mac OS</string>
+    <string name="network_help_message">Turn this on, boot the Mac, then:\n\n1. Open the TCP/IP control panel (Apple menu → Control Panels → TCP/IP).\n2. Connect via: Ethernet (built-in). Configure: Using DHCP Server.\n3. Close it and click Save. The Mac gets IP 10.0.2.15, router and DNS 10.0.2.2.\n\nTo browse the retro web, use Protoweb: in your browser proxy settings set HTTP and FTP proxy to wayback.protoweb.org, port 7851 (current servers: protoweb.org). Classilla and Netscape work well.</string>
     <string name="ignoresegv_title">Skip illegal memory accesses</string>
     <string name="ignoresegv_summary">Keep running when the Mac touches memory it should not (can hide real errors)</string>
     <string name="ignoreillegal_title">Skip illegal instructions</string>

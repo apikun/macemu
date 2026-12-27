@@ -170,6 +170,25 @@ Java_com_apikun_sheepshaver_NativeBridge_nativeWasReboot(JNIEnv *env, jobject th
 	return android_take_reboot_requested() ? JNI_TRUE : JNI_FALSE;
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_apikun_sheepshaver_NativeBridge_nativeSetDns(JNIEnv *env, jobject thiz, jstring dns)
+{
+	// Upstream DNS server for the slirp NAT (Android has no
+	// /etc/resolv.conf; the Java side reads the device's resolver).
+	// Must be called before nativeStart() so EtherInit() sees it.
+	if (dns == NULL)
+		return;
+	const char *str = env->GetStringUTFChars(dns, NULL);
+	if (str == NULL)
+		return;
+	extern int slirp_set_dns(const char *ip);
+	if (slirp_set_dns(str) != 0)
+		android_bootlog("slirp: ignoring invalid DNS server \"%s\"", str);
+	else
+		android_bootlog("slirp: DNS server set to %s", str);
+	env->ReleaseStringUTFChars(dns, str);
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_apikun_sheepshaver_NativeBridge_nativeStart(JNIEnv *env, jobject thiz, jstring vmdir)
 {

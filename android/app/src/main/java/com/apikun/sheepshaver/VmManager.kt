@@ -286,7 +286,7 @@ object VmManager {
         sb.append("ramsize ").append(config.ramSizeMb * 1024 * 1024).append('\n')
         sb.append("frameskip ").append(config.frameskip).append('\n')
         sb.append("nosound ").append(if (config.soundEnabled) "false" else "true").append('\n')
-        sb.append("nonet true\n")
+        sb.append("nonet ").append(if (config.networkEnabled) "false" else "true").append('\n')
         if (config.sharedFolderEnabled) {
             // Mounted by the extfs driver as the "Android" volume on the
             // Mac desktop (files in both directions).
@@ -328,5 +328,7 @@ object VmManager {
         val sharedFolderEnabled: Boolean = true,
         val fastSharedBoot: Boolean = true,
         val bootFromCd: Boolean = false,
+        /** slirp NAT networking (Mac gets 10.0.2.15 via DHCP). */
+        val networkEnabled: Boolean = false,
     )
 }

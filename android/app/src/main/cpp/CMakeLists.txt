@@ -63,11 +63,11 @@ set(SS_UNIX_SOURCES
     ${SSRC}/Unix/tinyxml2.cpp
 )
 
-# Host device stubs (SCSI/serial/ethernet/clipboard are not supported on Android)
+# Host device stubs (SCSI/serial/clipboard are not supported on Android;
+# ethernet is the real slirp NAT backend below)
 set(SS_DUMMY_SOURCES
     ${SSRC}/dummy/scsi_dummy.cpp
     ${SSRC}/dummy/serial_dummy.cpp
-    ${SSRC}/dummy/ether_dummy.cpp
     ${SSRC}/dummy/clip_dummy.cpp
     ${SSRC}/dummy/prefs_dummy.cpp
 )
@@ -98,6 +98,65 @@ set(SS_ANDROID_SOURCES
     ${SS_ANDROID}/video_android.cpp
     ${SS_ANDROID}/audio_android.cpp
     ${SS_ANDROID}/jni_bridge.cpp
+    ${SS_ANDROID}/ether_slirp.cpp
+)
+
+# ---------------------------------------------------------------------------
+# slirp user-mode networking (vendored from Basilisk II, QEMU 0.9.0 base)
+# Built as a static library with an isolated include path: slirp.h does
+# "#include <config.h>" which must NOT pick up SheepShaver's Android
+# config.h. slirp_shim.c provides the prefs hooks it expects.
+# ---------------------------------------------------------------------------
+
+set(SLIRP_DIR ${SSRC}/slirp)
+set(SLIRP_SOURCES
+    ${SLIRP_DIR}/bootp.c
+    ${SLIRP_DIR}/cksum.c
+    ${SLIRP_DIR}/debug.c
+    ${SLIRP_DIR}/if.c
+    ${SLIRP_DIR}/ip_icmp.c
+    ${SLIRP_DIR}/ip_input.c
+    ${SLIRP_DIR}/ip_output.c
+    ${SLIRP_DIR}/mbuf.c
+    ${SLIRP_DIR}/misc.c
+    ${SLIRP_DIR}/sbuf.c
+    ${SLIRP_DIR}/slirp.c
+    ${SLIRP_DIR}/socket.c
+    ${SLIRP_DIR}/tcp_input.c
+    ${SLIRP_DIR}/tcp_output.c
+    ${SLIRP_DIR}/tcp_subr.c
+    ${SLIRP_DIR}/tcp_timer.c
+    ${SLIRP_DIR}/tftp.c
+    ${SLIRP_DIR}/udp.c
+    ${SS_ANDROID}/slirp_shim.c
+)
+
+add_library(slirp STATIC ${SLIRP_SOURCES})
+target_include_directories(slirp PRIVATE ${SLIRP_DIR})
+# bionic defines everything slirp_config.h expects on Linux
+target_compile_definitions(slirp PRIVATE
+    HAVE_STDINT_H
+    HAVE_SYS_BITYPES_H
+    HAVE_UNISTD_H
+    HAVE_SYS_TIME_H
+    TIME_WITH_SYS_TIME
+    HAVE_MEMMOVE
+    HAVE_STRDUP
+    HAVE_SYS_SELECT_H
+    HAVE_ARPA_INET_H
+    HAVE_SYS_IOCTL_H
+    HAVE_SYS_SOCKET_H
+    HAVE_NETINET_IN_H
+    HAVE_INET_ATON
+)
+target_compile_options(slirp PRIVATE
+    -O2
+    -fno-strict-aliasing
+    -Wno-unused-variable
+    -Wno-unused-but-set-variable
+    -Wno-sign-compare
+    -Wno-parentheses
+    -Wno-format
 )
 
 add_library(sheepshaver SHARED
@@ -116,6 +175,7 @@ target_include_directories(sheepshaver PRIVATE
     ${SSRC}/CrossPlatform
     ${SSRC}/kpx_cpu/include
     ${SSRC}/kpx_cpu/src
+    ${SLIRP_DIR}              # libslirp.h for the slirp NAT backend
 )
 
 set_source_files_properties(${SS_CPU_SOURCES} PROPERTIES
@@ -152,6 +212,7 @@ find_library(log-lib log)
 find_library(android-lib android)
 find_library(opensles-lib OpenSLES)
 target_link_libraries(sheepshaver
+    slirp
     ${log-lib}
     ${android-lib}
     ${opensles-lib}

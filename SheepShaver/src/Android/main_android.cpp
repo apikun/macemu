@@ -262,7 +262,8 @@ sigsegv_return_t sigsegv_handler(sigsegv_info_t *sip);
 #endif
 
 /*
- *  Ethernet reset (host side; the dummy ethernet driver does nothing)
+ *  Ethernet reset (host side; nothing to do for the slirp backend - the
+ *  NAT state survives a Mac-side reset, just like a real router would)
  */
 
 void ether_reset(void)

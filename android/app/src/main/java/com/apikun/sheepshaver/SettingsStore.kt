@@ -123,6 +123,17 @@ object SettingsStore {
     fun setBootFromCd(context: Context, on: Boolean) =
         prefs(context).edit().putBoolean("boot_from_cd", on).apply()
 
+    /**
+     * slirp user-mode networking: the Mac appears as 10.0.2.15 behind a
+     * NAT and reaches the internet through the phone's connection. Off
+     * by default; needs INTERNET permission (present).
+     */
+    fun networkEnabled(context: Context): Boolean =
+        prefs(context).getBoolean("network_enabled", false)
+
+    fun setNetworkEnabled(context: Context, on: Boolean) =
+        prefs(context).edit().putBoolean("network_enabled", on).apply()
+
     /** Wall clock of the last automatic (Mac-requested) reboot. */
     fun lastAutoRebootAt(context: Context): Long =
         prefs(context).getLong("last_auto_reboot_at", 0L)
@@ -145,6 +156,7 @@ object SettingsStore {
             sharedFolderEnabled = sharedFolderEnabled(context),
             fastSharedBoot = fastSharedBoot(context),
             bootFromCd = bootFromCd(context),
+            networkEnabled = networkEnabled(context),
         )
     }
 }

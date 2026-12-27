@@ -17,6 +17,7 @@
 package com.apikun.sheepshaver
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
@@ -167,6 +168,7 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
             } else {
                 bootedHere = true
                 VmManager.writePrefs(this, SettingsStore.bootConfig(this))
+                deviceDnsServer()?.let { NativeBridge.nativeSetDns(it) }
                 NativeBridge.nativeSetDisplaySize(
                     resources.displayMetrics.widthPixels,
                     resources.displayMetrics.heightPixels
@@ -180,6 +182,20 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
             statusOverlay.visibility = View.GONE
             NativeBridge.nativePause(false)
         }
+    }
+
+    /**
+     * First DNS server of the device's active network, for the slirp NAT
+     * (the emulator reads it before booting). Null when unavailable; the
+     * native side then falls back to a public resolver.
+     */
+    private fun deviceDnsServer(): String? = try {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        @Suppress("DEPRECATION")
+        val linkProps = cm.activeNetwork?.let { cm.getLinkProperties(it) }
+        linkProps?.dnsServers?.firstOrNull()?.hostAddress
+    } catch (e: Exception) {
+        null
     }
 
     override fun onPause() {

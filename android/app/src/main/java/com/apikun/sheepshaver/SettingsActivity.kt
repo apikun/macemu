@@ -25,6 +25,7 @@ class SettingsActivity : AppCompatActivity() {
         bindScreenMode()
         bindBootDevice()
         bindSound()
+        bindNetwork()
         bindCpuClock()
         bindFrameskip()
         bindIgnoreSegv()
@@ -126,6 +127,23 @@ class SettingsActivity : AppCompatActivity() {
         switch.isChecked = SettingsStore.soundEnabled(this)
         switch.setOnCheckedChangeListener { _, checked ->
             SettingsStore.setSoundEnabled(this, checked)
+        }
+    }
+
+    private fun bindNetwork() {
+        val switch = findViewById<SwitchMaterial>(R.id.switch_network)
+        switch.isChecked = SettingsStore.networkEnabled(this)
+        switch.setOnCheckedChangeListener { _, checked ->
+            SettingsStore.setNetworkEnabled(this, checked)
+        }
+        // Long-press the switch for the Mac-side setup instructions
+        switch.setOnLongClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.network_help_title)
+                .setMessage(R.string.network_help_message)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            true
         }
     }
 

@@ -8,10 +8,18 @@
  *  triggers the MacOS audio interrupt and hands the produced samples
  *  (converted from the Mac big-endian format) to the audio device.
  *
- *  This program is free software; you can redistribute it and/or modify
- *  it under the terms of the GNU General Public License as published by
- *  the Free Software Foundation; either version 2 of the License, or
- *  (at your option) any later version.
+ *  All OpenSL ES objects are guarded by audio_lock: the buffer queue
+ *  callback runs on an audio thread while the emulator thread closes and
+ *  re-creates the player on format changes (audio_set_sample_rate /
+ *  audio_set_channels) and on shutdown. Without the lock the callback
+ *  raced the destroy and used freed objects - a sporadic crash exactly
+ *  when the Mac started playing a sound (that is when Mac OS negotiates
+ *  a new sample rate/channel count and the player gets rebuilt).
+ *
+ *  This program is free software; you can redistribute it and/or
+ *  modify it under the terms of the GNU General Public License as
+ *  published by the Free Software Foundation; either version 2 of the
+ *  License, or (at your option) any later version.
  */
 
 #include "sysdeps.h"
@@ -48,12 +56,21 @@ static SLObjectItf bq_player_object = NULL;
 static SLPlayItf bq_player_play = NULL;
 static SLAndroidSimpleBufferQueueItf bq_player_queue = NULL;
 
+// Serializes every access to the OpenSL player objects and the mix
+// buffer. The callback (audio thread) takes it for the whole
+// fill+enqueue; format changes (emulator thread) take it around
+// close+reopen, so a callback can never run against a half-destroyed or
+// already-freed player.
+static pthread_mutex_t audio_lock = PTHREAD_MUTEX_INITIALIZER;
+
 // Condition variable signalling that AudioInterrupt() fetched a new data
 // block (pthread-based: SheepShaver's Unix/semaphore.h compatibility header
-// must not be picked up here)
+// must not be picked up here). Guarded by its own mutex; audio_seq is the
+// predicate (incremented once per completed interrupt).
 static pthread_mutex_t audio_irq_done_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t audio_irq_done_cond;
 static bool audio_irq_done_cond_valid = false;
+static uint32 audio_seq = 0;                         // incremented after every AudioInterrupt
 
 // Mixing buffer (device format: 16-bit little-endian stereo)
 static int16 *audio_mix_buf = NULL;
@@ -72,12 +89,10 @@ static int device_sample_rate = 44100;
 static int device_channels = 2;
 static int device_sample_size = 16;
 
-static uint8 silence_byte = 0;
-
 // Prototypes
 static void bq_player_callback(SLAndroidSimpleBufferQueueItf bq, void *context);
-static bool open_audio_device(void);
-static void close_audio_device(void);
+static bool open_audio_device_locked(void);
+static void close_audio_device_locked(void);
 
 /*
  *  Initialization
@@ -101,7 +116,8 @@ static int combined_volume(void)
         return v;
 }
 
-static bool open_audio_device(void)
+// Caller must hold audio_lock
+static bool open_audio_device_locked(void)
 {
         if (audio_sample_sizes.empty()) {
                 audio_sample_rates.push_back(11025 << 16);
@@ -177,6 +193,8 @@ static bool open_audio_device(void)
         if (bq_player_play == NULL || bq_player_queue == NULL) {
                 (*bq_player_object)->Destroy(bq_player_object);
                 bq_player_object = NULL;
+                bq_player_play = NULL;
+                bq_player_queue = NULL;
                 return false;
         }
         (*bq_player_queue)->RegisterCallback(bq_player_queue, bq_player_callback, NULL);
@@ -187,6 +205,8 @@ static bool open_audio_device(void)
         if (audio_mix_buf == NULL) {
                 (*bq_player_object)->Destroy(bq_player_object);
                 bq_player_object = NULL;
+                bq_player_play = NULL;
+                bq_player_queue = NULL;
                 return false;
         }
 
@@ -201,9 +221,12 @@ static bool open_audio_device(void)
         return true;
 }
 
-static void close_audio_device(void)
+// Caller must hold audio_lock
+static void close_audio_device_locked(void)
 {
         if (bq_player_object) {
+                // Stop first; after Destroy() returns, OpenSL guarantees the
+                // callback is no longer running and will not run again.
                 (*bq_player_play)->SetPlayState(bq_player_play, SL_PLAYSTATE_STOPPED);
                 (*bq_player_object)->Destroy(bq_player_object);
                 bq_player_object = NULL;
@@ -243,9 +266,13 @@ void AudioInit(void)
         audio_irq_done_cond_valid = true;
 
         // Open and initialize audio device
-        if (!open_audio_device()) {
+        pthread_mutex_lock(&audio_lock);
+        bool ok = open_audio_device_locked();
+        if (!ok)
+                close_audio_device_locked();
+        pthread_mutex_unlock(&audio_lock);
+        if (!ok) {
                 WarningAlert(GetString(STR_NO_AUDIO_WARN));
-                close_audio_device();
                 return;
         }
 
@@ -261,7 +288,9 @@ void AudioInit(void)
 
 void AudioExit(void)
 {
-        close_audio_device();
+        pthread_mutex_lock(&audio_lock);
+        close_audio_device_locked();
+        pthread_mutex_unlock(&audio_lock);
 
         if (audio_irq_done_cond_valid) {
                 pthread_cond_destroy(&audio_irq_done_cond);
@@ -297,6 +326,16 @@ static void fill_silence(int16 *stream, int frames)
 
 static void bq_player_callback(SLAndroidSimpleBufferQueueItf bq, void *context)
 {
+        // Serialize against close/reopen from the emulator thread
+        pthread_mutex_lock(&audio_lock);
+
+        // Player may have been closed (format change) between the queue
+        // deciding to call us and getting the lock
+        if (bq_player_queue == NULL || audio_mix_buf == NULL) {
+                pthread_mutex_unlock(&audio_lock);
+                return;
+        }
+
         const int frames = audio_mix_buf_frames;
         const int samples = frames * device_channels;
 
@@ -307,7 +346,10 @@ static void bq_player_callback(SLAndroidSimpleBufferQueueItf bq, void *context)
                 SetInterruptFlag(INTFLAG_AUDIO);
                 TriggerInterrupt();
 
-                // Wait for AudioInterrupt() to fetch the data (with a safety timeout)
+                // Wait for AudioInterrupt() to fetch the data (with a safety
+                // timeout). Loop on the sequence number: it is the real
+                // predicate, so spurious wakeups and a stale signal from a
+                // previous (abandoned) wait are both ignored.
                 struct timespec ts;
                 clock_gettime(CLOCK_MONOTONIC, &ts);
                 ts.tv_nsec += 100 * 1000 * 1000;
@@ -318,12 +360,22 @@ static void bq_player_callback(SLAndroidSimpleBufferQueueItf bq, void *context)
                 bool got_data = false;
                 if (audio_irq_done_cond_valid) {
                         pthread_mutex_lock(&audio_irq_done_lock);
-                        got_data = (pthread_cond_timedwait(&audio_irq_done_cond, &audio_irq_done_lock, &ts) == 0);
+                        uint32 want = audio_seq + 1;
+                        while (!got_data) {
+                                int rc = pthread_cond_timedwait(&audio_irq_done_cond, &audio_irq_done_lock, &ts);
+                                if (audio_seq >= want) {
+                                        got_data = true;
+                                        break;
+                                }
+                                if (rc == ETIMEDOUT)
+                                        break;
+                        }
                         pthread_mutex_unlock(&audio_irq_done_lock);
                 }
                 if (!got_data) {
                         fill_silence(audio_mix_buf, frames);
                         (*bq_player_queue)->Enqueue(bq_player_queue, audio_mix_buf, samples * sizeof(int16));
+                        pthread_mutex_unlock(&audio_lock);
                         return;
                 }
                 D(bug("audio: ack received\n"));
@@ -386,6 +438,7 @@ static void bq_player_callback(SLAndroidSimpleBufferQueueItf bq, void *context)
         }
 
         (*bq_player_queue)->Enqueue(bq_player_queue, audio_mix_buf, samples * sizeof(int16));
+        pthread_mutex_unlock(&audio_lock);
 }
 
 /*
@@ -406,9 +459,11 @@ void AudioInterrupt(void)
         } else
                 WriteMacInt32(audio_data + adatStreamInfo, 0);
 
-        // Signal stream function
+        // Signal stream function (bump the sequence number so the waiting
+        // callback can tell this interrupt from a stale one)
         if (audio_irq_done_cond_valid) {
                 pthread_mutex_lock(&audio_irq_done_lock);
+                audio_seq++;
                 pthread_cond_signal(&audio_irq_done_cond);
                 pthread_mutex_unlock(&audio_irq_done_lock);
         }
@@ -423,12 +478,15 @@ void AudioInterrupt(void)
 
 bool audio_set_sample_rate(int index)
 {
-        close_audio_device();
+        pthread_mutex_lock(&audio_lock);
+        close_audio_device_locked();
         audio_sample_rate_index = index;
-        if (!open_audio_device()) {
-                close_audio_device();
+        if (!open_audio_device_locked()) {
+                close_audio_device_locked();
+                pthread_mutex_unlock(&audio_lock);
                 return false;
         }
+        pthread_mutex_unlock(&audio_lock);
         set_audio_status_format();
         audio_frames_per_block = audio_mix_buf_frames;
         return true;
@@ -444,12 +502,15 @@ bool audio_set_sample_size(int index)
 
 bool audio_set_channels(int index)
 {
-        close_audio_device();
+        pthread_mutex_lock(&audio_lock);
+        close_audio_device_locked();
         audio_channel_count_index = index;
-        if (!open_audio_device()) {
-                close_audio_device();
+        if (!open_audio_device_locked()) {
+                close_audio_device_locked();
+                pthread_mutex_unlock(&audio_lock);
                 return false;
         }
+        pthread_mutex_unlock(&audio_lock);
         set_audio_status_format();
         audio_frames_per_block = audio_mix_buf_frames;
         return true;
@@ -528,6 +589,8 @@ void PlayStartupSound()
 extern "C" void android_audio_set_paused(int paused)
 {
         audio_suspended = paused != 0;
+        pthread_mutex_lock(&audio_lock);
         if (bq_player_play)
                 (*bq_player_play)->SetPlayState(bq_player_play, paused ? SL_PLAYSTATE_PAUSED : SL_PLAYSTATE_PLAYING);
+        pthread_mutex_unlock(&audio_lock);
 }

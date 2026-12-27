@@ -136,10 +136,10 @@ int slirp_init(void)
     //    debug_init("/tmp/slirp.log", DEBUG_DEFAULT);
 
 	load_host_domains();
-    
+
 #ifdef _WIN32
     {
-        WSADATA Data;
+        WSAData Data;
         WSAStartup(MAKEWORD(2,0), &Data);
 	atexit(slirp_cleanup);
     }
@@ -156,14 +156,44 @@ int slirp_init(void)
     /* set default addresses */
     inet_aton("127.0.0.1", &loopback_addr);
 
+    /* __ANDROID__: there is no /etc/resolv.conf to parse. The DNS server
+       must be injected via slirp_set_dns() before slirp_init(); when that
+       was done, skip the resolver-file lookup. */
+#ifdef __ANDROID__
+    if (dns_addr.s_addr == 0 && get_dns_addr(&dns_addr) < 0)
+        return -1;
+#else
     if (get_dns_addr(&dns_addr) < 0)
         return -1;
+#endif
 
     inet_aton(CTL_SPECIAL, &special_addr);
 	alias_addr.s_addr = special_addr.s_addr | htonl(CTL_ALIAS);
 	getouraddr();
     return 0;
 }
+
+/*
+ * __ANDROID__: set the upstream DNS server (Android has no
+ * /etc/resolv.conf; the Java side reads the device's resolver via
+ * ConnectivityManager and passes it down before booting). Returns 0 on
+ * success, -1 on a malformed address.
+ */
+#ifdef __ANDROID__
+int slirp_set_dns(const char *ip)
+{
+    struct in_addr tmp_addr;
+    if (ip == NULL || !inet_aton(ip, &tmp_addr))
+        return -1;
+    if (tmp_addr.s_addr == htonl(INADDR_LOOPBACK)) {
+        /* A loopback resolver cannot be reached from slirp's sockets;
+           refuse it rather than breaking all name lookups. */
+        return -1;
+    }
+    dns_addr = tmp_addr;
+    return 0;
+}
+#endif
 
 #define CONN_CANFSEND(so) (((so)->so_state & (SS_FCANTSENDMORE|SS_ISFCONNECTED)) == SS_ISFCONNECTED)
 #define CONN_CANFRCV(so) (((so)->so_state & (SS_FCANTRCVMORE|SS_ISFCONNECTED)) == SS_ISFCONNECTED)
