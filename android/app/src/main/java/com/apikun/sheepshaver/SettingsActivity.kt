@@ -158,9 +158,13 @@ class SettingsActivity : AppCompatActivity() {
         val stats = try {
             NativeBridge.nativeNetStats()
         } catch (e: UnsatisfiedLinkError) {
-            intArrayOf(0, 0)
+            intArrayOf(0, 0, 0)
         }
-        text.text = getString(R.string.network_stats_fmt, stats[0], stats[1])
+        val dropped = stats.getOrElse(2) { 0 }
+        text.text = if (dropped > 0)
+            getString(R.string.network_stats_drop_fmt, stats[0], stats[1], dropped)
+        else
+            getString(R.string.network_stats_fmt, stats[0], stats[1])
     }
 
     private fun bindSound() {

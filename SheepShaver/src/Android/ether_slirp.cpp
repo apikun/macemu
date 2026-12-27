@@ -218,6 +218,20 @@ static bool ether_init(void)
         fcntl(slirp_output_fd, F_SETPIPE_SZ, 64 * 1024);
 #endif
 
+        // Both pipes must be non-blocking: a blocking write on a full pipe
+        // deadlocks (emulator thread writing tx vs slirp thread writing rx,
+        // each waiting for the other's consumer). On EAGAIN we drop the
+        // packet instead - TCP retransmits, and this is exactly how QEMU
+        // handles slirp backpressure.
+        int ofl = fcntl(fd, F_GETFL, 0);
+        fcntl(fd, F_SETFL, ofl | O_NONBLOCK);
+        ofl = fcntl(slirp_output_fd, F_GETFL, 0);
+        fcntl(slirp_output_fd, F_SETFL, ofl | O_NONBLOCK);
+        ofl = fcntl(slirp_input_fds[0], F_GETFL, 0);
+        fcntl(slirp_input_fds[0], F_SETFL, ofl | O_NONBLOCK);
+        ofl = fcntl(slirp_input_fds[1], F_GETFL, 0);
+        fcntl(slirp_input_fds[1], F_SETFL, ofl | O_NONBLOCK);
+
         // Fixed Ethernet address for the slirp network
         ether_addr[0] = 0x52;
         ether_addr[1] = 0x54;
@@ -362,10 +376,11 @@ void EtherIRQ(void)
 }
 
 // Read the network statistics for the Settings screen (packets since boot)
-extern "C" void android_net_stats(int *rx, int *tx)
+extern "C" void android_net_stats(int *rx, int *tx, int *dropped)
 {
         *rx = num_rx_packets;
-        *tx = num_tx_packets;
+        *tx = num_tx_packets + num_tx_buffer_full;      // sent + dropped-on-full
+        *dropped = num_rx_dropped;
 }
 
 /*
@@ -424,22 +439,50 @@ static void *receive_func(void *arg)
 
 static void ether_do_interrupt(void)
 {
-        // Call protocol handler for received packets
+        // Call protocol handler for received packets. The pipe carries
+        // length-framed packets (see slirp_output): read whole frames and
+        // dispatch until the burst is drained (EAGAIN) or the pipe is
+        // gone. Partial frames only occur when the writer died mid-frame
+        // and are held over for the next interrupt.
         EthernetPacket ether_packet;
         uint32 packet = ether_packet.addr();
-        ssize_t length;
+        static uint8 framebuf[4 + 1514];
+        static size_t framehave = 0;
 
         if (fd < 0)
                 return;
         for (;;) {
-                // Read packets from the slirp output pipe (as long as they last)
-                length = read(fd, Mac2HostAddr(packet), 1514);
-                if (length < 14)
-                        break;
-                num_rx_packets++;
+                // Top up the frame buffer
+                ssize_t n = read(fd, framebuf + framehave, sizeof(framebuf) - framehave);
+                if (n > 0) {
+                        framehave += n;
+                } else if (n < 0 && errno == EINTR) {
+                        continue;
+                } else if (n < 0 && errno == EAGAIN) {
+                        break;          // burst drained
+                } else {
+                        return;         // pipe closed or worse: stop
+                }
 
-                // Dispatch packet
-                ether_dispatch_packet(packet, length);
+                // Dispatch as many whole frames as are buffered
+                for (;;) {
+                        if (framehave < 4)
+                                break;
+                        uint32 flen;
+                        memcpy(&flen, framebuf, sizeof(flen));
+                        if (flen < 14 || flen > 1514) {
+                                // Bogus frame: drop everything buffered -
+                                // only possible after a writer-side bug
+                                framehave = 0;
+                                break;
+                        }
+                        if (framehave < 4 + flen)
+                                break;  // wait for the rest of the frame
+                        num_rx_packets++;
+                        ether_dispatch_packet(packet, flen);
+                        memmove(framebuf, framebuf + 4 + flen, framehave - 4 - flen);
+                        framehave -= 4 + flen;
+                }
         }
 }
 
@@ -475,12 +518,20 @@ static int16 ether_do_write(uint32 arg)
         bug("\n");
 #endif
 
-        // Hand packet to slirp (length-prefixed)
+        // Hand packet to slirp (length-prefixed). Single atomic write:
+        // non-blocking pipe writes up to PIPE_BUF are all-or-nothing, so
+        // the framing (4-byte length + packet) can never be torn by an
+        // EAGAIN halfway through. On a full pipe we drop the packet
+        // (excessCollsns) rather than stall the emulator; the Mac's TCP
+        // retransmits.
+        static_assert(sizeof(int) + 1516 <= 4096, "frame must stay under PIPE_BUF");
+        uint8 frame[sizeof(int) + 1516];
+        memcpy(frame, &len, sizeof(len));
+        memcpy(frame + sizeof(len), packet, len);
         const int slirp_input_fd = slirp_input_fds[1];
         if (slirp_input_fd < 0)
                 return excessCollsns;
-        if (write(slirp_input_fd, &len, sizeof(len)) < 0 ||
-                write(slirp_input_fd, packet, len) < 0)
+        if (write(slirp_input_fd, frame, sizeof(len) + len) < 0)
                 return excessCollsns;
         return noErr;
 }
@@ -497,9 +548,27 @@ extern "C" int slirp_can_output(void)
 extern "C" void slirp_output(const uint8 *packet, int len)
 {
         // Packets are written to a pipe and read by the emulation during
-        // the Ethernet interrupt, so don't write if the pipe is gone
-        if (slirp_output_fd >= 0)
-                write(slirp_output_fd, packet, len);
+        // the Ethernet interrupt. Frames are length-prefixed and written
+        // in one atomic write (<= PIPE_BUF): pipes are byte streams, so
+        // unframed packets could be read merged or torn when several are
+        // buffered - exactly what a browser page load produces.
+        // Non-blocking: dropping a frame here backpressures TCP (the
+        // sender retransmits) instead of wedging the slirp thread against
+        // a pipe nobody drains mid-burst.
+        if (slirp_output_fd < 0)
+                return;
+        if (len < 14 || len > 1514)
+                return;
+        uint32 flen = len;
+        uint8 frame[4 + 1514];
+        memcpy(frame, &flen, sizeof(flen));
+        memcpy(frame + sizeof(flen), packet, len);
+        if (write(slirp_output_fd, frame, sizeof(flen) + len) < 0) {
+                if (errno == EAGAIN)
+                        num_rx_dropped++;
+                else if (errno == EPIPE)
+                        slirp_output_fd = -1;    // receive side is gone
+        }
 }
 
 /*
@@ -523,17 +592,29 @@ extern "C" void *slirp_receive_func(void *arg)
                 tv.tv_usec = 0;
                 if (select(slirp_input_fds[0] + 1, &rfds, NULL, NULL, &tv) > 0) {
                         int len;
-                        if (read(slirp_input_fds[0], &len, sizeof(len)) != sizeof(len))
-                                break;
+                        ssize_t n = read(slirp_input_fds[0], &len, sizeof(len));
+                        if (n == 0 || (n < 0 && errno == EPIPE))
+                                break;          // emulator closed the pipe: shut down
+                        if (n != sizeof(len)) {
+                                // EAGAIN (spurious wakeup) or torn frame:
+                                // the writer's single atomic write means a
+                                // torn frame can only follow a dropped one,
+                                // and the stream resyncs on the next frame.
+                                // Back off briefly rather than spin.
+                                usleep(1000);
+                                continue;
+                        }
                         if (len < 0 || len > 1516)
-                                break;
+                                continue;       // bogus length: drop, resync via select
                         uint8 packet[1516];
                         ssize_t got = 0;
                         while (got < len) {
-                                ssize_t n = read(slirp_input_fds[0], packet + got, len - got);
-                                if (n <= 0)
+                                ssize_t r = read(slirp_input_fds[0], packet + got, len - got);
+                                if (r < 0 && errno == EINTR)
+                                        continue;
+                                if (r <= 0)
                                         goto done;
-                                got += n;
+                                got += r;
                         }
                         slirp_input(packet, len);
                 }

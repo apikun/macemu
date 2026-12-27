@@ -26,7 +26,7 @@
 #include "android_glue.h"
 
 extern "C" void android_audio_set_paused(int paused);
-extern "C" void android_net_stats(int *rx, int *tx);
+extern "C" void android_net_stats(int *rx, int *tx, int *dropped);
 
 static JavaVM *g_vm = NULL;
 static jobject g_bridge = NULL;			// Global reference to the EmulatorBridge instance
@@ -307,12 +307,12 @@ Java_com_apikun_sheepshaver_NativeBridge_nativeStop(JNIEnv *env, jobject thiz)
 extern "C" JNIEXPORT jintArray JNICALL
 Java_com_apikun_sheepshaver_NativeBridge_nativeNetStats(JNIEnv *env, jobject thiz)
 {
-	int rx = 0, tx = 0;
-	android_net_stats(&rx, &tx);
-	jintArray arr = env->NewIntArray(2);
+	int rx = 0, tx = 0, dropped = 0;
+	android_net_stats(&rx, &tx, &dropped);
+	jintArray arr = env->NewIntArray(3);
 	if (arr != NULL) {
-		jint vals[2] = { rx, tx };
-		env->SetIntArrayRegion(arr, 0, 2, vals);
+		jint vals[3] = { rx, tx, dropped };
+		env->SetIntArrayRegion(arr, 0, 3, vals);
 	}
 	return arr;
 }

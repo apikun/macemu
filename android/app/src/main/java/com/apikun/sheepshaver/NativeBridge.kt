@@ -46,8 +46,11 @@ object NativeBridge {
     external fun nativeSetDns(dns: String)
 
     /**
-     * Packet counters of the slirp NAT since boot: [rx, tx]. Zeroes when
-     * networking is off - a live way to see the Mac is actually talking.
+     * Packet counters of the slirp NAT since boot: [rx, tx, dropped].
+     * tx includes packets dropped because the pipe was full (the Mac's
+     * TCP retransmits them); dropped counts packets from the network we
+     * had to drop. Zeroes when networking is off - a live way to see
+     * the Mac is actually talking.
      */
     external fun nativeNetStats(): IntArray
 
