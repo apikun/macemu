@@ -331,6 +331,23 @@ static void queue_event(int type, int a = 0, int b = 0)
 
 static bool caps_on = false;
 
+/*
+ *  Mac modifier keys currently held down (mac keycode -> count), tracked
+ *  so soft-keyboard text injection can raise them while typing. A count
+ *  (not a bool) because the same Mac modifier is reached from several
+ *  Android keys (left/right, on-screen toggles, hardware keyboards).
+ */
+static int mac_mods_down[256];
+
+static bool is_mac_modifier(int code)
+{
+        switch (code) {
+        case 0x36: case 0x37: case 0x3a: case 0x38:   // Ctrl, Cmd, Option, Shift
+                return true;
+        }
+        return false;
+}
+
 static int android_key_to_mac(int keycode)
 {
         switch (keycode) {
@@ -576,25 +593,47 @@ static void handle_events(void)
                                                 ADBKeyDown(code);
                                                 caps_on = true;
                                         }
-                                } else
+                                } else {
                                         ADBKeyDown(code);
+                                        if (is_mac_modifier(code) && mac_mods_down[code] < 255)
+                                                mac_mods_down[code]++;
+                                }
                         } else {
-                                if (code != 0x39)                       // Caps Lock is toggled, not released
+                                if (code != 0x39) {                     // Caps Lock is toggled, not released
                                         ADBKeyUp(code);
+                                        if (is_mac_modifier(code) && mac_mods_down[code] > 0)
+                                                mac_mods_down[code]--;
+                                }
                         }
                         break;
                 }
                 case EV_TEXT: {
+                        // Soft-keyboard text must arrive as plain characters:
+                        // with Ctrl/Cmd/Option held on the Mac, letters would
+                        // turn into control codes (tofu boxes) or shortcuts.
+                        // Raise every held modifier for the duration of the
+                        // tap, then restore the ones that were down.
+                        static const int mac_mods[4] = {0x36, 0x37, 0x3a, 0x38};   // Ctrl, Cmd, Opt, Shift
+                        bool held[4] = {false, false, false, false};
+                        for (int m = 0; m < 4; m++) {
+                                held[m] = mac_mods_down[mac_mods[m]] > 0;
+                                if (held[m])
+                                        ADBKeyUp(mac_mods[m]);
+                        }
                         bool shift;
                         const int code = char_to_mac_key((uint32)e.a, shift);
-                        if (code < 0)
-                                break;
-                        if (shift)
-                                ADBKeyDown(0x38);
-                        ADBKeyDown(code);
-                        ADBKeyUp(code);
-                        if (shift)
-                                ADBKeyUp(0x38);
+                        if (code >= 0) {
+                                if (shift)
+                                        ADBKeyDown(0x38);
+                                ADBKeyDown(code);
+                                ADBKeyUp(code);
+                                if (shift)
+                                        ADBKeyUp(0x38);
+                        }
+                        for (int m = 0; m < 4; m++) {
+                                if (held[m])
+                                        ADBKeyDown(mac_mods[m]);
+                        }
                         break;
                 }
                 case EV_WHEEL:

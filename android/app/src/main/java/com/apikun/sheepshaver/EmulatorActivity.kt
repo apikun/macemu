@@ -267,6 +267,9 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
             surfaceContainer.updateLayoutParams(
                 top = 0, bottom = 0
             )
+            // The bar (and the latched-modifier state it shows) disappears:
+            // release sticky modifiers so nothing stays held invisibly.
+            releaseStickyKeys()
         } else {
             toolbar.visibility = View.VISIBLE
             modifiers.visibility = View.VISIBLE
@@ -276,8 +279,6 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
                 bottom = resources.getDimensionPixelSize(R.dimen.modifier_bar_height)
             )
         }
-        // Release sticky modifiers that are no longer visible.
-        releaseStickyKeys()
     }
 
     private fun releaseStickyKeys() {
@@ -288,6 +289,13 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
         for (id in intArrayOf(R.id.mod_ctrl, R.id.mod_alt, R.id.mod_cmd, R.id.mod_shift)) {
             findViewById<View>(id)?.isActivated = false
         }
+        // Blind key-ups for all four Mac modifiers: heals any modifier
+        // left held on the Mac by a desynced source (sticky toggle that
+        // lost its state, a keyboard that disconnected mid-shortcut, ...).
+        NativeBridge.nativeKey(KeyEvent.KEYCODE_CTRL_LEFT, false)
+        NativeBridge.nativeKey(KeyEvent.KEYCODE_ALT_LEFT, false)
+        NativeBridge.nativeKey(KeyEvent.KEYCODE_META_LEFT, false)
+        NativeBridge.nativeKey(KeyEvent.KEYCODE_SHIFT_LEFT, false)
     }
 
     // ------------------------------------------------------------------
@@ -491,13 +499,27 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
         if (softKeyboardVisible) {
             imm.hideSoftInputFromWindow(hiddenInput.windowToken, 0)
             softKeyboardVisible = false
+            // Text entry is over: a modifier latched for a shortcut would
+            // otherwise stay held invisibly. Hide the bar again if we are
+            // full screen (it was raised above the keyboard).
+            releaseStickyKeys()
+            if (isFullscreen) modifiers.visibility = View.GONE
         } else {
+            // Never start text entry with a modifier latched on the Mac -
+            // it would corrupt everything typed (control codes, shortcuts).
+            releaseStickyKeys()
             hiddenInput.requestFocus()
             // SHOW_FORCED is the only variant that reliably opens the IME
             // while the activity keeps SYSTEM_UI_FLAG_FULLSCREEN set;
             // SHOW_IMPLICIT is routinely ignored by Gboard in that state.
             imm.showSoftInput(hiddenInput, InputMethodManager.SHOW_FORCED)
             softKeyboardVisible = true
+            if (isFullscreen) {
+                // Keep the modifier bar reachable above the keyboard:
+                // its state (a latched CTRL is pink) must stay visible,
+                // and arrows/esc/del remain useful while typing.
+                modifiers.visibility = View.VISIBLE
+            }
         }
         return true
     }
