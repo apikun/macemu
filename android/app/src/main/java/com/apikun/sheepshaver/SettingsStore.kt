@@ -112,6 +112,17 @@ object SettingsStore {
     fun setFastSharedBoot(context: Context, on: Boolean) =
         prefs(context).edit().putBoolean("fast_shared_boot", on).apply()
 
+    /**
+     * Boot from the CD image instead of the first hard disk. Off by
+     * default; the app still boots from CD automatically when no
+     * initialized hard disk is attached (fresh-install scenario).
+     */
+    fun bootFromCd(context: Context): Boolean =
+        prefs(context).getBoolean("boot_from_cd", false)
+
+    fun setBootFromCd(context: Context, on: Boolean) =
+        prefs(context).edit().putBoolean("boot_from_cd", on).apply()
+
     /** Build the boot configuration passed to the native side. */
     fun bootConfig(context: Context): VmManager.BootConfig {
         val mode = SCREEN_MODES[screenModeIndex(context).coerceIn(0, SCREEN_MODES.size - 1)]
@@ -126,6 +137,7 @@ object SettingsStore {
             cpuClockMhz = cpuClockMhz(context),
             sharedFolderEnabled = sharedFolderEnabled(context),
             fastSharedBoot = fastSharedBoot(context),
+            bootFromCd = bootFromCd(context),
         )
     }
 }

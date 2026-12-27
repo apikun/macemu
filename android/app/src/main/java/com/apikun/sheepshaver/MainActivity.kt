@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.AppBarLayout
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.snackbar.Snackbar
 
@@ -69,6 +70,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<View>(R.id.rom_row).setOnClickListener { pickRom.launch(arrayOf("*/*")) }
         findViewById<View>(R.id.add_disk_button).setOnClickListener { pickDisk.launch(arrayOf("*/*")) }
+        findViewById<View>(R.id.create_disk_button).setOnClickListener { showCreateDiskDialog() }
         findViewById<View>(R.id.shared_row).setOnClickListener {
             startActivity(Intent(this, SharedFilesActivity::class.java))
         }
@@ -126,6 +128,11 @@ class MainActivity : AppCompatActivity() {
         disksAdapter.submit(disks)
         disksEmpty.visibility = if (disks.isEmpty()) View.VISIBLE else View.GONE
         disksList.visibility = if (disks.isEmpty()) View.GONE else View.VISIBLE
+        // Fresh-install hint: disks are attached but none is a bootable
+        // system volume (e.g. a blank disk + an install CD).
+        findViewById<View>(R.id.disks_install_hint).visibility =
+            if (disks.isNotEmpty() && !VmManager.hasBootableHardDisk(context)) View.VISIBLE
+            else View.GONE
 
         // Boot summary
         val cfg = SettingsStore.bootConfig(context)
@@ -205,6 +212,70 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    // ------------------------------------------------------------------
+    // Create a blank disk (for installing Mac OS onto)
+    // ------------------------------------------------------------------
+
+    // Sizes offered for a new blank disk (MB)
+    private val blankDiskSizes = intArrayOf(256, 512, 1024, 2048, 4096)
+
+    private fun showCreateDiskDialog() {
+        val sizes = blankDiskSizes
+        val labels = sizes.map { android.text.format.Formatter.formatShortFileSize(this, it.toLong() * 1024 * 1024) }.toTypedArray()
+        var chosenSize = sizes[1] // default 512 MB
+        val nameInput = android.widget.EditText(this).apply {
+            hint = getString(R.string.create_disk_hint)
+            setText("Mac OS")
+            setSelection(text.length)
+        }
+        val padding = (resources.displayMetrics.density * 20).toInt()
+        val nameBox = android.widget.LinearLayout(this).apply {
+            setPadding(padding, padding / 2, padding, 0)
+            addView(nameInput)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.create_disk_title)
+            .setView(nameBox)
+            .setSingleChoiceItems(labels, 1) { _, which -> chosenSize = sizes[which] }
+            .setPositiveButton(R.string.create_disk) { _, _ ->
+                createBlankDisk(nameInput.text.toString().trim().ifBlank { "Mac OS" }, chosenSize)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun createBlankDisk(name: String, sizeMb: Int) {
+        // Enough free space? The file is sparse, but the Mac will write
+        // real data into it, so check against the full size.
+        val free = VmManager.disksDir(this).usableSpace
+        if (free in 1 until sizeMb.toLong() * 1024L * 1024L) {
+            Snackbar.make(
+                fab,
+                getString(R.string.create_disk_no_space, android.text.format.Formatter.formatShortFileSize(this, sizeMb.toLong() * 1024L * 1024L)),
+                Snackbar.LENGTH_LONG
+            ).show()
+            return
+        }
+        val dialog = android.app.ProgressDialog(this).apply {
+            setMessage(getString(R.string.importing_disk))
+            isIndeterminate = true
+            setCancelable(false)
+        }
+        dialog.show()
+        Thread {
+            val created = VmManager.createBlankDisk(this, name, sizeMb)
+            runOnUiThread {
+                dialog.dismiss()
+                if (created != null) {
+                    Snackbar.make(fab, getString(R.string.create_disk_done, created.name), Snackbar.LENGTH_LONG).show()
+                } else {
+                    Snackbar.make(fab, R.string.create_disk_failed, Snackbar.LENGTH_LONG).show()
+                }
+                refreshUi()
+            }
+        }.start()
     }
 
     // ------------------------------------------------------------------

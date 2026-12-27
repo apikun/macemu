@@ -129,6 +129,17 @@
                             android:overScrollMode="never" />
 
                         <TextView
+                            android:id="@+id/disks_install_hint"
+                            style="@style/CardBody"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:paddingStart="@dimen/card_padding"
+                            android:paddingEnd="@dimen/card_padding"
+                            android:text="@string/install_hint"
+                            android:visibility="gone" />
+
+                        <TextView
                             android:id="@+id/add_disk_button"
                             android:layout_width="wrap_content"
                             android:layout_height="48dp"
@@ -137,6 +148,20 @@
                             android:paddingStart="@dimen/card_padding"
                             android:paddingEnd="@dimen/card_padding"
                             android:text="@string/add_disk"
+                            android:textAllCaps="true"
+                            android:textColor="@color/accent"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/create_disk_button"
+                            android:layout_width="wrap_content"
+                            android:layout_height="48dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center"
+                            android:paddingStart="@dimen/card_padding"
+                            android:paddingEnd="@dimen/card_padding"
+                            android:text="@string/create_disk"
                             android:textAllCaps="true"
                             android:textColor="@color/accent"
                             android:textSize="14sp"

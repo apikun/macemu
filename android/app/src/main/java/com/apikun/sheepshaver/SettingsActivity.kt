@@ -23,6 +23,7 @@ class SettingsActivity : AppCompatActivity() {
 
         bindRamSize()
         bindScreenMode()
+        bindBootDevice()
         bindSound()
         bindCpuClock()
         bindFrameskip()
@@ -83,6 +84,35 @@ class SettingsActivity : AppCompatActivity() {
                 .setTitle(R.string.screen_title)
                 .setSingleChoiceItems(labels, current.coerceIn(0, labels.size - 1)) { dialog, which ->
                     SettingsStore.setScreenModeIndex(this, which)
+                    refresh()
+                    dialog.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
+    private fun bindBootDevice() {
+        val view = findViewById<android.view.View>(R.id.row_boot_device)
+        val text = summary(R.id.row_boot_device_summary)
+        fun refresh() {
+            text.text = getString(
+                if (SettingsStore.bootFromCd(this)) R.string.boot_device_summary_cd
+                else R.string.boot_device_summary_auto
+            )
+        }
+        refresh()
+        view.setOnClickListener {
+            val options = booleanArrayOf(false, true)  // auto, cd
+            val labels = arrayOf(
+                getString(R.string.boot_device_auto),
+                getString(R.string.boot_device_cd)
+            )
+            val current = if (SettingsStore.bootFromCd(this)) 1 else 0
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.boot_device_title)
+                .setSingleChoiceItems(labels, current) { dialog, which ->
+                    SettingsStore.setBootFromCd(this, options[which])
                     refresh()
                     dialog.dismiss()
                 }
