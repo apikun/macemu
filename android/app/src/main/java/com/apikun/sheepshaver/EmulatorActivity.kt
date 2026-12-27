@@ -167,6 +167,13 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
                 showStatus(getString(R.string.mac_stopped))
             } else {
                 bootedHere = true
+                if (NativeBridge.nativeHadCrash()) {
+                    // The previous session died from a native crash (not a
+                    // clean quit): tell the user, details are in the boot log
+                    android.widget.Toast.makeText(
+                        this, R.string.crash_last_session, android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
                 VmManager.writePrefs(this, SettingsStore.bootConfig(this))
                 deviceDnsServer()?.let { NativeBridge.nativeSetDns(it) }
                 NativeBridge.nativeSetDisplaySize(

@@ -12,8 +12,8 @@ android {
         applicationId "com.apikun.sheepshaver"
         minSdk 24
         targetSdk 34
-        versionCode 10
-        versionName "1.2.7"
+        versionCode 11
+        versionName "1.2.8"
 
         // PowerPC interpreter: 64-bit ABIs only. The kpx_cpu JIT has no
         // ARM backend and the interpreter is far more comfortable on ARM64.

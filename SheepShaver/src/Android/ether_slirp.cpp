@@ -62,7 +62,6 @@ static bool slirp_dns_set(void)
 // Global variables
 static pthread_t ether_thread;                      // Packet reception thread
 static bool thread_active = false;                  // Flag: thread installed
-static sem_t int_ack;                               // Interrupt acknowledge semaphore
 static pthread_t slirp_thread;                      // Slirp reception thread
 static bool slirp_thread_active = false;            // Flag: slirp thread installed
 static int fd = -1;                                 // fd of slirp output pipe (Mac <- net)
@@ -70,6 +69,15 @@ static int slirp_output_fd = -1;                    // fd of slirp output pipe (
 static int slirp_input_fds[2] = { -1, -1 };         // fds of slirp input pipe (Mac -> net)
 static bool net_open = false;                       // Flag: initialization succeeded
 static uint8 ether_addr[6];                         // Our Ethernet address
+
+// Interrupt acknowledge: pthread condvar instead of a POSIX semaphore
+// (SheepShaver's Unix/semaphore.h compat header shadows <semaphore.h>
+// and its userspace fallback has no sem_timedwait; bionic has perfectly
+// good semaphores but we cannot reach them through sysdeps.h)
+static pthread_mutex_t int_ack_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t int_ack_cond = PTHREAD_COND_INITIALIZER;
+static bool int_ack_valid = false;
+static uint32 int_ack_seq = 0;                      // incremented by every EtherIRQ
 
 // Attached network protocols, maps protocol type to MacOS handler address
 static map<uint16, uint32> net_protocols;
@@ -88,15 +96,23 @@ static void ether_do_interrupt(void);
 
 static bool start_threads(void)
 {
-        if (sem_init(&int_ack, 0, 0) < 0) {
-                printf("WARNING: Cannot init semaphore\n");
+        pthread_condattr_t condattr;
+        pthread_condattr_init(&condattr);
+        pthread_condattr_setclock(&condattr, CLOCK_MONOTONIC);
+        if (pthread_cond_init(&int_ack_cond, &condattr) != 0) {
+                pthread_condattr_destroy(&condattr);
+                printf("WARNING: Cannot init interrupt ack condvar\n");
                 return false;
         }
+        pthread_condattr_destroy(&condattr);
+        int_ack_valid = true;
+        int_ack_seq = 0;
 
         thread_active = (pthread_create(&ether_thread, NULL, receive_func, NULL) == 0);
         if (!thread_active) {
                 printf("WARNING: Cannot start Ethernet thread\n");
-                sem_destroy(&int_ack);
+                int_ack_valid = false;
+                pthread_cond_destroy(&int_ack_cond);
                 return false;
         }
         slirp_thread_active = (pthread_create(&slirp_thread, NULL, slirp_receive_func, NULL) == 0);
@@ -114,7 +130,8 @@ static bool start_threads(void)
                 }
                 pthread_join(ether_thread, NULL);
                 thread_active = false;
-                sem_destroy(&int_ack);
+                int_ack_valid = false;
+                pthread_cond_destroy(&int_ack_cond);
                 return false;
         }
         return true;
@@ -144,7 +161,10 @@ static void stop_threads(void)
                 pthread_join(ether_thread, NULL);
                 thread_active = false;
         }
-        sem_destroy(&int_ack);
+        if (int_ack_valid) {
+                int_ack_valid = false;
+                pthread_cond_destroy(&int_ack_cond);
+        }
 }
 
 /*
@@ -154,6 +174,19 @@ static void stop_threads(void)
 static bool ether_init(void)
 {
         int fds[2];
+
+        // Don't raise SIGPIPE: slirp writes to sockets the guest just
+        // closed (browsers do that constantly) and the default action -
+        // killing the whole app - must never happen. Same as ether_unix.cpp.
+        struct sigaction sa;
+        if (sigaction(SIGPIPE, NULL, &sa) == 0) {
+                if (sa.sa_handler == SIG_DFL || sa.sa_handler == SIG_IGN) {
+                        sigfillset(&sa.sa_mask);
+                        sa.sa_flags = 0;
+                        sa.sa_handler = SIG_IGN;
+                        sigaction(SIGPIPE, &sa, NULL);
+                }
+        }
 
         // Initialize slirp
         if (slirp_init() < 0) {
@@ -294,8 +327,10 @@ void AO_transmit_packet(uint32 mp)
         if (net_open) {
                 switch (ether_do_write(mp)) {
                 case noErr:
+                        num_tx_packets++;
                         break;
                 case excessCollsns:
+                        num_tx_buffer_full++;
                         break;
                 }
         }
@@ -318,7 +353,19 @@ void EtherIRQ(void)
 
         // Acknowledge interrupt to reception thread
         D(bug(" EtherIRQ done\n"));
-        sem_post(&int_ack);
+        if (int_ack_valid) {
+                pthread_mutex_lock(&int_ack_lock);
+                int_ack_seq++;
+                pthread_cond_signal(&int_ack_cond);
+                pthread_mutex_unlock(&int_ack_lock);
+        }
+}
+
+// Read the network statistics for the Settings screen (packets since boot)
+extern "C" void android_net_stats(int *rx, int *tx)
+{
+        *rx = num_rx_packets;
+        *tx = num_tx_packets;
 }
 
 /*
@@ -349,8 +396,22 @@ static void *receive_func(void *arg)
                         SetInterruptFlag(INTFLAG_ETHER);
                         TriggerInterrupt();
 
-                        // Wait for interrupt acknowledge by EtherInterrupt()
-                        sem_wait(&int_ack);
+                        // Wait for interrupt acknowledge by EtherInterrupt(),
+                        // but never forever: if the emulator is shutting
+                        // down (or wedged) an ack may never come, and
+                        // blocking here would hang EtherExit() on join().
+                        if (int_ack_valid) {
+                                struct timespec deadline;
+                                clock_gettime(CLOCK_MONOTONIC, &deadline);
+                                deadline.tv_sec += 2;
+                                pthread_mutex_lock(&int_ack_lock);
+                                uint32 want = int_ack_seq + 1;
+                                while (int_ack_seq < want) {
+                                        if (pthread_cond_timedwait(&int_ack_cond, &int_ack_lock, &deadline) == ETIMEDOUT)
+                                                break;
+                                }
+                                pthread_mutex_unlock(&int_ack_lock);
+                        }
                 } else
                         usleep(20000);
         }
@@ -375,6 +436,7 @@ static void ether_do_interrupt(void)
                 length = read(fd, Mac2HostAddr(packet), 1514);
                 if (length < 14)
                         break;
+                num_rx_packets++;
 
                 // Dispatch packet
                 ether_dispatch_packet(packet, length);

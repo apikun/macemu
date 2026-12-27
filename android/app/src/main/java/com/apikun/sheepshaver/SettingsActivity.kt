@@ -13,6 +13,16 @@ import com.google.android.material.switchmaterial.SwitchMaterial
 
 class SettingsActivity : AppCompatActivity() {
 
+    /** Refreshes the network activity row twice a second while open. */
+    private val netStatsRefresh = object : android.os.Handler(android.os.Looper.getMainLooper()) {
+        override fun handleMessage(msg: android.os.Message) {
+            refreshNetworkStats()
+            if (!isFinishing) {
+                sendEmptyMessageDelayed(0, 500)
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
@@ -26,6 +36,7 @@ class SettingsActivity : AppCompatActivity() {
         bindBootDevice()
         bindSound()
         bindNetwork()
+        bindNetworkStats()
         bindCpuClock()
         bindFrameskip()
         bindIgnoreSegv()
@@ -35,6 +46,16 @@ class SettingsActivity : AppCompatActivity() {
         bindInputMode()
         bindFullscreen()
         bindStretch()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        netStatsRefresh.sendEmptyMessage(0)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        netStatsRefresh.removeMessages(0)
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -120,6 +141,26 @@ class SettingsActivity : AppCompatActivity() {
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
         }
+    }
+
+    private fun bindNetworkStats() {
+        // Live rx/tx packet counters of the slirp NAT (see refreshNetworkStats)
+        refreshNetworkStats()
+    }
+
+    private fun refreshNetworkStats() {
+        val text = summary(R.id.row_network_stats_summary)
+        if (!SettingsStore.networkEnabled(this) || !NativeBridge.nativeIsRunning()) {
+            text.text = getString(R.string.network_stats_off)
+            return
+        }
+        // The counters are only meaningful with the emulator running
+        val stats = try {
+            NativeBridge.nativeNetStats()
+        } catch (e: UnsatisfiedLinkError) {
+            intArrayOf(0, 0)
+        }
+        text.text = getString(R.string.network_stats_fmt, stats[0], stats[1])
     }
 
     private fun bindSound() {

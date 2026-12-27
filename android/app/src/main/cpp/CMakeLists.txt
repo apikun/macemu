@@ -142,12 +142,18 @@ target_compile_definitions(slirp PRIVATE
     TIME_WITH_SYS_TIME
     HAVE_MEMMOVE
     HAVE_STRDUP
+    HAVE_STRING_H
+    HAVE_STRERROR
     HAVE_SYS_SELECT_H
     HAVE_ARPA_INET_H
     HAVE_SYS_IOCTL_H
     HAVE_SYS_SOCKET_H
     HAVE_NETINET_IN_H
     HAVE_INET_ATON
+    # NDEBUG: slirp's asserts (DNS parser bounds checks etc.) must never
+    # abort the whole app in the field - failures degrade to a dropped
+    # packet instead of a native crash
+    NDEBUG
 )
 target_compile_options(slirp PRIVATE
     -O2

@@ -14,8 +14,11 @@
 
 #include <jni.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
 
@@ -23,6 +26,7 @@
 #include "android_glue.h"
 
 extern "C" void android_audio_set_paused(int paused);
+extern "C" void android_net_stats(int *rx, int *tx);
 
 static JavaVM *g_vm = NULL;
 static jobject g_bridge = NULL;			// Global reference to the EmulatorBridge instance
@@ -39,6 +43,57 @@ static pthread_t g_emul_thread;
 struct start_args {
 	char vmdir[1024];
 };
+
+/*
+ *  Crash capture: write the fatal signal into the VM directory so the
+ *  app can show "the emulator crashed last time" on the next start.
+ *  Written with raw write() from the signal handler (async-signal-safe);
+ *  the marker file is removed after a clean shutdown.
+ */
+
+#define CRASH_MARKER_SUBDIR "/crash-marker"
+
+static char g_crash_marker_path[1024] = "";
+
+static void write_crash_marker(int sig, siginfo_t *info, void *ctx)
+{
+	if (g_crash_marker_path[0]) {
+		char line[128];
+		int n = snprintf(line, sizeof(line), "signal %d at pc %p code %d\n",
+			sig, info ? info->si_addr : NULL, info ? info->si_code : 0);
+		int fd = open(g_crash_marker_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+		if (fd >= 0) {
+			write(fd, line, n);
+			close(fd);
+		}
+	}
+	// Restore the default handler and re-raise so the system still
+	// produces its normal crash dump / tombstone
+	signal(sig, SIG_DFL);
+	raise(sig);
+}
+
+static void install_crash_handler(const char *vmdir)
+{
+	if (vmdir == NULL || *vmdir == '\0')
+		return;
+	snprintf(g_crash_marker_path, sizeof(g_crash_marker_path), "%s%s", vmdir, CRASH_MARKER_SUBDIR);
+	unlink(g_crash_marker_path);		// stale marker from a previous run
+
+	struct sigaction sa;
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_sigaction = write_crash_marker;
+	sa.sa_flags = SA_SIGINFO;
+	sigemptyset(&sa.sa_mask);
+	// The fatal signals that kill a native process. SIGSEGV is also used
+	// by SheepShaver's memory emulation (sigsegv.cpp chains to us only on
+	// unhandled faults, after which it aborts); we only fire here when the
+	// process is truly dying, which is fine for a marker.
+	sigaction(SIGABRT, &sa, NULL);
+	sigaction(SIGBUS, &sa, NULL);
+	sigaction(SIGILL, &sa, NULL);
+	sigaction(SIGFPE, &sa, NULL);
+}
 
 /*
  *  Helper: invoke a callback method on the bridge object. If the current
@@ -221,6 +276,10 @@ Java_com_apikun_sheepshaver_NativeBridge_nativeStart(JNIEnv *env, jobject thiz, 
 	snprintf(sa->vmdir, sizeof(sa->vmdir), "%s", dir ? dir : "");
 	env->ReleaseStringUTFChars(vmdir, dir);
 
+	// Fatal-signal capture (writes crash-marker into the VM dir; the
+	// Java side shows "crashed last time" if the file appears)
+	install_crash_handler(sa->vmdir);
+
 	pthread_attr_t attr;
 	pthread_attr_init(&attr);
 	pthread_attr_setstacksize(&attr, 16 * 1024 * 1024);	// generous stack for the emulator
@@ -239,6 +298,41 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_apikun_sheepshaver_NativeBridge_nativeStop(JNIEnv *env, jobject thiz)
 {
 	sheepshaver_request_quit();
+	// A requested stop is a clean shutdown: the crash marker (if any) is
+	// stale and must not trigger a "crashed" notice next time
+	if (g_crash_marker_path[0])
+		unlink(g_crash_marker_path);
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_apikun_sheepshaver_NativeBridge_nativeNetStats(JNIEnv *env, jobject thiz)
+{
+	int rx = 0, tx = 0;
+	android_net_stats(&rx, &tx);
+	jintArray arr = env->NewIntArray(2);
+	if (arr != NULL) {
+		jint vals[2] = { rx, tx };
+		env->SetIntArrayRegion(arr, 0, 2, vals);
+	}
+	return arr;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_apikun_sheepshaver_NativeBridge_nativeHadCrash(JNIEnv *env, jobject thiz)
+{
+	// True when a crash-marker file from a previous run exists (the
+	// emulator died from a fatal signal instead of quitting cleanly)
+	if (g_crash_marker_path[0] == '\0')
+		return JNI_FALSE;
+	FILE *f = fopen(g_crash_marker_path, "r");
+	if (f == NULL)
+		return JNI_FALSE;
+	char line[128] = "";
+	if (fgets(line, sizeof(line), f) != NULL)
+		android_bootlog("previous session crashed: %s", line);
+	fclose(f);
+	unlink(g_crash_marker_path);
+	return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT void JNICALL

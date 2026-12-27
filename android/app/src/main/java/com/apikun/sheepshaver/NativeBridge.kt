@@ -45,6 +45,19 @@ object NativeBridge {
      */
     external fun nativeSetDns(dns: String)
 
+    /**
+     * Packet counters of the slirp NAT since boot: [rx, tx]. Zeroes when
+     * networking is off - a live way to see the Mac is actually talking.
+     */
+    external fun nativeNetStats(): IntArray
+
+    /**
+     * True when the previous emulator session died from a native crash
+     * (fatal-signal marker found). Read-and-clear; the details go to the
+     * boot log.
+     */
+    external fun nativeHadCrash(): Boolean
+
     /** Mouse position in 1/10000 fractions of the Mac screen. */
     external fun nativeMouseMotion(x: Int, y: Int)
 
