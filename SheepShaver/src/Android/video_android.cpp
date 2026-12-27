@@ -450,7 +450,9 @@ static int android_key_to_mac(int keycode)
         return -1;
 }
 
-// Unicode character -> Mac keycode (used for soft keyboard text input)
+// Unicode character -> Mac keycode (used for soft keyboard text input).
+// Maps the full printable US-ASCII set: letters, digits and every
+// shifted symbol the IME symbol page can produce.
 static int char_to_mac_key(uint32 c, bool &needs_shift)
 {
         needs_shift = false;
@@ -480,6 +482,29 @@ static int char_to_mac_key(uint32 c, bool &needs_shift)
         case '=': return 0x18;
         case '\n': case '\r': return 0x24;
         case '\t': return 0x30;
+
+        // Shifted symbols (Mac keycode, Shift held)
+        case '!': needs_shift = true; return 0x12;    // 1
+        case '@': needs_shift = true; return 0x13;    // 2
+        case '#': needs_shift = true; return 0x14;    // 3
+        case '$': needs_shift = true; return 0x15;    // 4
+        case '%': needs_shift = true; return 0x17;    // 5
+        case '^': needs_shift = true; return 0x16;    // 6
+        case '&': needs_shift = true; return 0x1a;    // 7
+        case '*': needs_shift = true; return 0x1c;    // 8
+        case '(': needs_shift = true; return 0x19;    // 9
+        case ')': needs_shift = true; return 0x1d;    // 0
+        case '_': needs_shift = true; return 0x1b;    // -
+        case '+': needs_shift = true; return 0x18;    // =
+        case '{': needs_shift = true; return 0x21;    // [
+        case '}': needs_shift = true; return 0x1e;    // ]
+        case '|': needs_shift = true; return 0x2a;    // backslash
+        case ':': needs_shift = true; return 0x29;    // ;
+        case '"': needs_shift = true; return 0x27;    // '
+        case '<': needs_shift = true; return 0x2b;    // ,
+        case '>': needs_shift = true; return 0x2f;    // .
+        case '?': needs_shift = true; return 0x2c;    // /
+        case '~': needs_shift = true; return 0x0a;    // `
         }
         return -1;
 }

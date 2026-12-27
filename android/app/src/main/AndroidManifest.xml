@@ -32,6 +32,7 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode"
             android:screenOrientation="sensorLandscape"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/EmulatorTheme" />
 
         <!-- Share files from any Android app straight into the Mac shared folder -->

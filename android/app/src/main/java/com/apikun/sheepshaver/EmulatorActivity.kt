@@ -131,6 +131,13 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
             }
         }
         fullscreenHandle.setOnClickListener { setFullscreen(false) }
+        // Long-press the chevron to toggle the soft keyboard without
+        // leaving full screen (the toolbar with the keyboard button is
+        // hidden while full screen).
+        fullscreenHandle.setOnLongClickListener {
+            toggleSoftKeyboard()
+            true
+        }
 
         findViewById<View>(R.id.status_boot_again).setOnClickListener { restartApp() }
         findViewById<View>(R.id.status_close).setOnClickListener { finish() }
@@ -370,7 +377,11 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_UP) {
-                if (isFullscreen) {
+                // With the soft keyboard open, BACK closes the keyboard
+                // first instead of leaving full screen or quitting.
+                if (softKeyboardVisible) {
+                    toggleSoftKeyboard()
+                } else if (isFullscreen) {
                     setFullscreen(false)
                 } else {
                     confirmQuit()
@@ -378,17 +389,41 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
             }
             return true
         }
+        // Hardware / Bluetooth keyboards: pass the keycode only. The Mac
+        // derives the character from keycode + modifier state itself;
+        // also injecting event.unicodeChar would type every character
+        // twice. Soft-keyboard text arrives separately through the hidden
+        // EditText (afterTextChanged -> nativeText).
         if (event.action == KeyEvent.ACTION_DOWN) {
-            NativeBridge.nativeKey(event.keyCode, true)
-            val unicode = event.unicodeChar
-            if (unicode > 0 && event.repeatCount == 0) NativeBridge.nativeText(unicode)
+            if (event.repeatCount == 0)
+                NativeBridge.nativeKey(event.keyCode, true)
             return true
         }
         if (event.action == KeyEvent.ACTION_UP) {
             NativeBridge.nativeKey(event.keyCode, false)
+            // A physical modifier release also clears the matching sticky
+            // on-screen toggle, so the bar reflects the real state.
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT ->
+                    clearStickyModifier(R.id.mod_shift, KeyEvent.KEYCODE_SHIFT_LEFT)
+                KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT ->
+                    clearStickyModifier(R.id.mod_ctrl, KeyEvent.KEYCODE_CTRL_LEFT)
+                KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT ->
+                    clearStickyModifier(R.id.mod_alt, KeyEvent.KEYCODE_ALT_LEFT)
+                KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_META_RIGHT ->
+                    clearStickyModifier(R.id.mod_cmd, KeyEvent.KEYCODE_META_LEFT)
+            }
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** Clear a sticky on-screen modifier (used when the physical key is released). */
+    private fun clearStickyModifier(viewId: Int, keycode: Int) {
+        if (stickyKeys[keycode] == true) {
+            stickyKeys[keycode] = false
+            findViewById<View>(viewId)?.isActivated = false
+        }
     }
 
     // ------------------------------------------------------------------
@@ -446,13 +481,23 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
         })
     }
 
+    // Whether the soft keyboard is currently believed to be showing.
+    // InputMethodManager.isActive() stays true after the IME is hidden,
+    // so it cannot be used to track visibility.
+    private var softKeyboardVisible = false
+
     private fun toggleSoftKeyboard(): Boolean {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-        if (imm.isActive(hiddenInput)) {
+        if (softKeyboardVisible) {
             imm.hideSoftInputFromWindow(hiddenInput.windowToken, 0)
+            softKeyboardVisible = false
         } else {
             hiddenInput.requestFocus()
-            imm.showSoftInput(hiddenInput, InputMethodManager.SHOW_IMPLICIT)
+            // SHOW_FORCED is the only variant that reliably opens the IME
+            // while the activity keeps SYSTEM_UI_FLAG_FULLSCREEN set;
+            // SHOW_IMPLICIT is routinely ignored by Gboard in that state.
+            imm.showSoftInput(hiddenInput, InputMethodManager.SHOW_FORCED)
+            softKeyboardVisible = true
         }
         return true
     }
