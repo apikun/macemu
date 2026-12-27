@@ -41,6 +41,8 @@
     <string name="shared_importing">Copying to the Mac shared folder…</string>
     <string name="shared_folder_title">Shared folder</string>
     <string name="shared_folder_summary">Mount the shared folder as the “Android” volume on the Mac desktop (takes effect after the next boot)</string>
+    <string name="fast_shared_boot_title">Fast shared-folder boot</string>
+    <string name="fast_shared_boot_summary">Large files (≥ 4 MB) get a generic icon on the Mac, so startup doesn’t wait while the Finder previews big media files. Turn off to get real previews (slower boot).</string>
     <string name="share_bootlog">Share boot log</string>
     <string name="bootlog_title">Boot log</string>
     <string name="bootlog_summary">Send the technical boot log (helps diagnose startup problems)</string>

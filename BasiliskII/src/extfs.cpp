@@ -70,6 +70,105 @@
 extern "C" void android_bootlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 #endif
 
+#ifdef __ANDROID__
+// Read-ahead cache: the Mac often reads shared files in small chunks and
+// every chunk costs a 68k->native round trip through the interpreter
+// (there is no JIT on Android). Sequential small reads are therefore
+// served from a 256 KB buffer filled with one host read.
+#define EXTFS_READAHEAD_SIZE (256 * 1024)
+#define EXTFS_READAHEAD_THRESHOLD (64 * 1024)	// larger requests go direct
+static struct {
+	int fd;				// File descriptor this cache is valid for (-1 = empty)
+	int64 start;		// File offset of buf[0]
+	int fill;			// Valid bytes in buf
+	uint8 buf[EXTFS_READAHEAD_SIZE];
+} extfs_readahead = { -1, -1, 0 };
+
+// Telemetry: bytes handed to the Mac / served from the cache
+static uint64 g_extfs_read_bytes = 0;
+static uint64 g_extfs_cached_bytes = 0;
+static uint64 g_extfs_write_bytes = 0;
+
+// Per-file read accounting: name the file when the Mac has read >=1 MB
+// of it, so a slow boot can be attributed to the exact file.
+#define EXTFS_MAX_TRACKED 16
+static struct {
+	int fd;
+	uint64 bytes;
+	char name[64];
+	bool reported;
+} tracked[EXTFS_MAX_TRACKED];
+
+static void track_open(int fd, const char *path)
+{
+	if (fd < 0)
+		return;
+	int slot = -1;
+	for (int i = 0; i < EXTFS_MAX_TRACKED; i++) {
+		if (tracked[i].fd == fd)
+			slot = i;		// reopen of the same descriptor
+		else if (slot < 0 && tracked[i].fd == -1)
+			slot = i;
+	}
+	if (slot < 0)
+		return;			// table full: only aggregate counters suffer
+	tracked[slot].fd = fd;
+	tracked[slot].bytes = 0;
+	tracked[slot].reported = false;
+	const char *leaf = strrchr(path, '/');
+	leaf = leaf ? leaf + 1 : path;
+	snprintf(tracked[slot].name, sizeof(tracked[slot].name), "%s", leaf);
+}
+
+static void track_read(int fd, ssize_t n)
+{
+	if (n <= 0)
+		return;
+	for (int i = 0; i < EXTFS_MAX_TRACKED; i++) {
+		if (tracked[i].fd == fd) {
+			tracked[i].bytes += (uint64)n;
+			if (!tracked[i].reported && tracked[i].bytes >= 1024 * 1024) {
+				tracked[i].reported = true;
+				android_bootlog("ExtFS: Mac has read %.1f MB of '%s'",
+					tracked[i].bytes / 1048576.0, tracked[i].name);
+			}
+			break;
+		}
+	}
+}
+
+static void track_close(int fd)
+{
+	for (int i = 0; i < EXTFS_MAX_TRACKED; i++) {
+		if (tracked[i].fd == fd) {
+			if (tracked[i].bytes > 0)
+				android_bootlog("ExtFS: closed '%s' after %.1f MB read",
+					tracked[i].name, tracked[i].bytes / 1048576.0);
+			tracked[i].fd = -1;
+			break;
+		}
+	}
+}
+
+static void readahead_invalidate(int fd)
+{
+	if (extfs_readahead.fd == fd) {
+		extfs_readahead.fd = -1;
+		extfs_readahead.start = -1;
+		extfs_readahead.fill = 0;
+	}
+}
+
+// Drop the cache unconditionally (any write may change a file that is
+// also open through another descriptor)
+static void readahead_flush(void)
+{
+	extfs_readahead.fd = -1;
+	extfs_readahead.start = -1;
+	extfs_readahead.fill = 0;
+}
+#endif
+
 #define DEBUG 0
 #include "debug.h"
 
@@ -513,18 +612,27 @@ void ExtFSInit(void)
 		ready = true;
 #ifdef __ANDROID__
 		{
-			int n = 0;
+			// List the visible entries with sizes: large files are worth
+			// seeing in the boot log (they dominate mount time)
 			DIR *d = opendir(RootPath);
 			if (d) {
 				struct dirent *de;
+				int n = 0;
 				while ((de = readdir(d)) != NULL) {
 					if (de->d_name[0] == '.')
 						continue;
 					n++;
+					struct stat st;
+					char entry[MAX_PATH_LENGTH];
+					snprintf(entry, sizeof(entry), "%s/%s", RootPath, de->d_name);
+					if (stat(entry, &st) == 0)
+						android_bootlog("ExtFSInit:   %-40s %10lld bytes%s",
+							de->d_name, (long long)st.st_size,
+							S_ISDIR(st.st_mode) ? " (dir)" : "");
 				}
 				closedir(d);
+				android_bootlog("ExtFSInit: ready, %d visible entr%s in root", n, n == 1 ? "y" : "ies");
 			}
-			android_bootlog("ExtFSInit: ready, %d visible entr%s in root", n, n == 1 ? "y" : "ies");
 		}
 #endif
 	}
@@ -537,6 +645,15 @@ void ExtFSInit(void)
 
 void ExtFSExit(void)
 {
+#ifdef __ANDROID__
+	// Final extfs statistics for the boot log
+	android_bootlog("ExtFS: totals - %llu MB read (%llu MB from read-ahead cache), %llu MB written",
+		(unsigned long long)(g_extfs_read_bytes / 1048576),
+		(unsigned long long)(g_extfs_cached_bytes / 1048576),
+		(unsigned long long)(g_extfs_write_bytes / 1048576));
+	readahead_flush();
+#endif
+
 	// Delete all FSItems
 	FSItem *p = first_fs_item, *next;
 	while (p) {
@@ -1758,6 +1875,9 @@ static int16 fs_open(uint32 pb, uint32 dirID, uint32 vcb, bool resource_fork)
 			return errno2oserr();
 		}
 	}
+#ifdef __ANDROID__
+	track_open(fd, full_path);
+#endif
 
 	// File open, allocate FCB
 	D(bug("  allocating FCB\n"));
@@ -1814,6 +1934,10 @@ static int16 fs_close(uint32 pb)
 		}
 	} else
 		close(fd);
+#ifdef __ANDROID__
+	track_close(fd);
+	readahead_invalidate(fd);
+#endif
 	WriteMacInt32(fcb + fcbCatPos, (uint32)-1);
 
 	// Release FCB
@@ -1931,6 +2055,9 @@ static int16 fs_set_eof(uint32 pb)
 
 	// Truncate file
 	uint32 size = ReadMacInt32(pb + ioMisc);
+#ifdef __ANDROID__
+	readahead_flush();
+#endif
 	if (ftruncate(fd, size) < 0)
 		return errno2oserr();
 
@@ -2059,7 +2186,49 @@ static int16 fs_read(uint32 pb)
 	}
 
 	// Read
+#ifdef __ANDROID__
+	// Serve small sequential reads from the read-ahead buffer; larger
+	// requests bypass the cache entirely.
+	uint32 count = ReadMacInt32(pb + ioReqCount);
+	ssize_t actual;
+	if (count > 0 && count < EXTFS_READAHEAD_THRESHOLD) {
+		uint64 pos = (uint64)lseek(fd, 0, SEEK_CUR);
+		if (extfs_readahead.fd != fd || pos < (uint64)extfs_readahead.start ||
+			pos >= (uint64)extfs_readahead.start + (uint64)extfs_readahead.fill) {
+			// (Re)fill: one big host read for the next 256 KB
+			extfs_readahead.fd = fd;
+			extfs_readahead.start = pos;
+			extfs_readahead.fill = read(fd, extfs_readahead.buf, EXTFS_READAHEAD_SIZE);
+			if (extfs_readahead.fill < 0) {
+				extfs_readahead.fd = -1;
+				extfs_readahead.fill = 0;
+			}
+		}
+		uint64 rel = pos - (uint64)extfs_readahead.start;
+		uint32 avail = (rel < (uint64)extfs_readahead.fill) ? (uint32)(extfs_readahead.fill - rel) : 0;
+		if (avail >= count) {
+			// Window satisfies the request entirely
+			Host2Mac_memcpy(ReadMacInt32(pb + ioBuffer), extfs_readahead.buf + rel, count);
+			lseek(fd, pos + count, SEEK_SET);
+			actual = count;
+			g_extfs_cached_bytes += count;
+		} else {
+			// Request crosses the window end (or is at EOF): serve the
+			// whole request with one direct host read
+			readahead_invalidate(fd);
+			lseek(fd, pos, SEEK_SET);
+			actual = read(fd, Mac2HostAddr(ReadMacInt32(pb + ioBuffer)), count);
+		}
+		g_extfs_read_bytes += actual > 0 ? actual : 0;
+	} else {
+		readahead_invalidate(fd);
+		actual = extfs_read(fd, Mac2HostAddr(ReadMacInt32(pb + ioBuffer)), count);
+		g_extfs_read_bytes += actual > 0 ? actual : 0;
+	}
+	track_read(fd, actual);
+#else
 	ssize_t actual = extfs_read(fd, Mac2HostAddr(ReadMacInt32(pb + ioBuffer)), ReadMacInt32(pb + ioReqCount));
+#endif
 	int16 read_err = errno2oserr();
 	D(bug("  actual %d\n", actual));
 	WriteMacInt32(pb + ioActCount, actual >= 0 ? actual : 0);
@@ -2113,7 +2282,13 @@ static int16 fs_write(uint32 pb)
 	}
 
 	// Write
+#ifdef __ANDROID__
+	readahead_flush();
+#endif
 	ssize_t actual = extfs_write(fd, Mac2HostAddr(ReadMacInt32(pb + ioBuffer)), ReadMacInt32(pb + ioReqCount));
+#ifdef __ANDROID__
+	g_extfs_write_bytes += actual > 0 ? actual : 0;
+#endif
 	int16 write_err = errno2oserr();
 	D(bug("  actual %d\n", actual));
 	WriteMacInt32(pb + ioActCount, actual >= 0 ? actual : 0);
@@ -2189,6 +2364,9 @@ static int16 fs_delete(uint32 pb, uint32 dirID)
 	// Delete file
 	if (!extfs_remove(full_path))
 		return errno2oserr();
+#ifdef __ANDROID__
+	readahead_flush();
+#endif
 	retire_fsitem(fs_item);
 	return noErr;
 }
@@ -2225,6 +2403,9 @@ static int16 fs_rename(uint32 pb, uint32 dirID)
 	if (!extfs_rename(old_path, full_path))
 		return errno2oserr();
 	else {
+#ifdef __ANDROID__
+		readahead_flush();
+#endif
 		// The ID of the old file/dir has to stay the same, so we swap the IDs of the FSItems
 		swap_parent_ids(fs_item->id, new_item->id);
 		uint32 t = fs_item->id;
@@ -2269,6 +2450,9 @@ static int16 fs_cat_move(uint32 pb)
 	if (!extfs_rename(old_path, full_path))
 		return errno2oserr();
 	else {
+#ifdef __ANDROID__
+		readahead_flush();
+#endif
 		// The ID of the old file/dir has to stay the same, so we swap the IDs of the FSItems
 		FSItem *new_item = find_fsitem(fs_item->name, new_dir_item);
 		if (new_item) {
@@ -2350,18 +2534,16 @@ static int16 fs_get_wd_info(uint32 pb, uint32 vcb)
 int16 ExtFSHFS(uint32 vcb, uint16 selectCode, uint32 paramBlock, uint32 globalsPtr, int16 fsid)
 {
 #ifdef __ANDROID__
-	// Boot diagnostics: log the first calls per FSM selector so a hang can
-	// be pinned to the exact File Manager request. After the volume has
-	// been up for a while, tracing is disabled (the counter saturates).
-	static int extfs_hfs_calls = 0;
-	static int extfs_hfs_errs = 0;
-	if (extfs_hfs_calls < 200) {
-		uint16 tw = selectCode & 0xf0ff;
-		android_bootlog("ExtFSHFS call %d: selector %04x%s",
-			extfs_hfs_calls, selectCode, (selectCode & kHFSMask) ? " (hfs)" : "");
-		(void)tw;
-	}
-	extfs_hfs_calls++;
+	// Boot diagnostics: cheap per-selector counters. A summary is printed
+	// every 4096 calls so a long-running boot phase shows up as progress,
+	// and ExtFSExit() dumps the totals.
+	static uint32 selector_count[16];
+	static uint32 total_calls = 0;
+	uint16 bucket = (selectCode & 0xf000) >> 12;
+	if (bucket < 16)
+		selector_count[bucket]++;
+	if ((++total_calls & 0xfff) == 0)
+		android_bootlog("ExtFS: %u File Manager calls so far", total_calls);
 #endif
 	uint16 trapWord = selectCode & 0xf0ff;
 	bool hfs = (selectCode & kHFSMask) != 0;

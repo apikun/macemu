@@ -203,6 +203,11 @@ object VmManager {
             // Mounted by the extfs driver as the "Android" volume on the
             // Mac desktop (files in both directions).
             sb.append("extfs ").append(sharedDir(context).absolutePath).append('\n')
+            if (config.fastSharedBoot) {
+                // Large files report a generic Finder type so the Mac does
+                // not read/decode them for preview icons during startup
+                sb.append("extfs_generic_icons true\n")
+            }
         } else {
             sb.append("extfs \n")
         }
@@ -227,5 +232,6 @@ object VmManager {
         val ignoreIllegal: Boolean,
         val cpuClockMhz: Int,
         val sharedFolderEnabled: Boolean = true,
+        val fastSharedBoot: Boolean = true,
     )
 }

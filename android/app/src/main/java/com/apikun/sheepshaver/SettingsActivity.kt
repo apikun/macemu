@@ -173,6 +173,11 @@ class SettingsActivity : AppCompatActivity() {
         switch.setOnCheckedChangeListener { _, checked ->
             SettingsStore.setSharedFolderEnabled(this, checked)
         }
+        val fast = findViewById<SwitchMaterial>(R.id.switch_fast_shared_boot)
+        fast.isChecked = SettingsStore.fastSharedBoot(this)
+        fast.setOnCheckedChangeListener { _, checked ->
+            SettingsStore.setFastSharedBoot(this, checked)
+        }
     }
 
     private fun bindBootLog() {

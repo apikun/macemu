@@ -64,11 +64,19 @@ emulator core needs plain file paths.
   * Imported names are sanitized for Mac OS (31-character limit, no
     leading dots), and importing a file that does not look like a Mac
     disk image as a *disk image* now asks for confirmation.
+  * **Fast shared-folder boot** (on by default): large files (≥ 4 MB)
+    report a generic type to the Finder so startup does not wait while
+    QuickTime reads and decodes big media files just to draw their
+    icons — on the interpreter-only build that could take minutes for a
+    single 80 MB file. Turn it off in *Settings → Input & output* if
+    you want real previews back. Small reads from the shared folder are
+    also served through a read-ahead cache to cut emulation overhead.
 * **Boot log** — every boot writes a technical log (`boot.log` in the VM
   directory) with milestones from the native emulator (ROM load, driver
-  init, ExtFS install, volume mount, File Manager calls). If the Mac
-  ever fails to start, *Settings → Boot log → Share* (or the button on
-  the failure screen) sends it along for diagnosis.
+  init, ExtFS install, volume mount, File Manager activity, per-file
+  read accounting). If the Mac ever fails to start or boots slowly,
+  *Settings → Boot log → Share* (or the button on the failure screen)
+  sends it along for diagnosis.
 * **Emulator screen** — the Mac display fills the available space
   (letter-boxed to the video mode's aspect ratio, or stretched edge to
   edge — see *Settings → Touch input*). A translucent app bar offers

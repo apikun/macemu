@@ -100,6 +100,18 @@ object SettingsStore {
     fun setSharedFolderEnabled(context: Context, on: Boolean) =
         prefs(context).edit().putBoolean("shared_folder", on).apply()
 
+    /**
+     * Fast shared-folder boot: large files (>= 4 MB) report a generic type
+     * to the Finder so it does not read/decode them for preview icons at
+     * startup - that can take minutes for big media files on the
+     * interpreter-only Android build.
+     */
+    fun fastSharedBoot(context: Context): Boolean =
+        prefs(context).getBoolean("fast_shared_boot", true)
+
+    fun setFastSharedBoot(context: Context, on: Boolean) =
+        prefs(context).edit().putBoolean("fast_shared_boot", on).apply()
+
     /** Build the boot configuration passed to the native side. */
     fun bootConfig(context: Context): VmManager.BootConfig {
         val mode = SCREEN_MODES[screenModeIndex(context).coerceIn(0, SCREEN_MODES.size - 1)]
@@ -113,6 +125,7 @@ object SettingsStore {
             ignoreIllegal = ignoreIllegal(context),
             cpuClockMhz = cpuClockMhz(context),
             sharedFolderEnabled = sharedFolderEnabled(context),
+            fastSharedBoot = fastSharedBoot(context),
         )
     }
 }

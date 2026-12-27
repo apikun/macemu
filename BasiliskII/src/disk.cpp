@@ -45,6 +45,11 @@ using std::vector;
 #define DEBUG 0
 #include "debug.h"
 
+#ifdef __ANDROID__
+// Boot diagnostics (implemented in the SheepShaver Android platform layer)
+extern "C" void android_bootlog(const char *fmt, ...);
+#endif
+
 
 // .Disk Disk/drive icon
 const uint8 DiskIcon[258] = {
@@ -167,6 +172,10 @@ void DiskInit(void)
 		void *fh = Sys_open(str, read_only);
 		if (fh)
 			drives.push_back(disk_drive_info(fh, SysIsReadOnly(fh)));
+#ifdef __ANDROID__
+		android_bootlog("DiskInit: disk %d = '%s'%s", index - 1, str,
+			fh ? "" : " (could not be opened!)");
+#endif
 	}
 }
 

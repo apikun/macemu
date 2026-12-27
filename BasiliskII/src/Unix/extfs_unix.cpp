@@ -30,6 +30,9 @@
 #include "sysdeps.h"
 #include "extfs.h"
 #include "extfs_defs.h"
+#ifdef __ANDROID__
+#include "prefs.h"	// PrefsFindBool() for the generic-icons fast-boot option
+#endif
 
 #define DEBUG 0
 #include "debug.h"
@@ -238,6 +241,23 @@ void get_finfo(const char *path, uint32 finfo, uint32 fxinfo, bool is_dir)
 		if (actual >= SIZEOF_FInfo)
 			return;
 	}
+
+#ifdef __ANDROID__
+	// Fast shared-folder boot: the Finder (and QuickTime) read and decode
+	// media files at mount time to draw preview icons - an expensive
+	// operation under the interpreter. Large files report a plain text
+	// type so the Finder only ever draws a generic icon for them.
+	if (!is_dir && PrefsFindBool("extfs_generic_icons")) {
+		static const uint64 GENERIC_SIZE_LIMIT = 4ULL * 1024 * 1024;	// 4 MB
+		struct stat st;
+		if (stat(path, &st) == 0 && S_ISREG(st.st_mode) &&
+			(uint64)st.st_size >= GENERIC_SIZE_LIMIT) {
+			WriteMacInt32(finfo + fdType, FOURCC('T','E','X','T'));
+			WriteMacInt32(finfo + fdCreator, FOURCC('t','t','x','t'));
+			return;
+		}
+	}
+#endif
 
 	// No Finder info file, translate file name extension to MacOS type/creator
 	if (!is_dir) {
