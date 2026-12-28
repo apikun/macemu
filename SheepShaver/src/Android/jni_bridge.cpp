@@ -351,6 +351,18 @@ Java_com_apikun_sheepshaver_NativeBridge_nativeMouseMotion(JNIEnv *env, jobject 
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_apikun_sheepshaver_NativeBridge_nativeMouseRel(JNIEnv *env, jobject thiz, jint dx, jint dy)
+{
+	android_input_mouse_motion_rel(dx, dy);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_apikun_sheepshaver_NativeBridge_nativeSetMouseMode(JNIEnv *env, jobject thiz, jboolean relative)
+{
+	android_input_set_mouse_mode(relative ? 1 : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_apikun_sheepshaver_NativeBridge_nativeMouseButton(JNIEnv *env, jobject thiz, jint button, jboolean down)
 {
 	android_input_mouse_button(button, down ? 1 : 0);

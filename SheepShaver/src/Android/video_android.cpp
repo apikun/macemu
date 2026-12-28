@@ -47,6 +47,16 @@ static ANativeWindow *the_window = NULL;
 static int display_width = 1024, display_height = 768;  // Android display bounds
 static volatile bool video_paused = false;
 
+// Desired pointer semantics: 0 = absolute (direct touch: the Mac pointer
+// jumps to the finger), 1 = relative (virtual touchpad: the Mac pointer
+// moves by deltas, like a real mouse). Apps that grab the mouse (games,
+// 3D programs like Bryce) read relative motion and re-center the cursor
+// themselves; feeding them absolute positions inverts or runs the view
+// away. Set from the input-mode setting before/at boot; the video driver
+// applies it when it initializes, and android_input_set_mouse_mode() can
+// switch it live afterwards.
+static int mouse_mode_relative = 0;
+
 // Mutex protecting the_window / drv pointer changes
 static pthread_mutex_t video_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -215,7 +225,9 @@ void driver_base::init()
                                 ExpandMap[i] = rgb888_to_rgb565(i, i, i);
         }
 
-        ADBSetRelMouseMode(false);
+        // Pointer semantics follow the input mode: direct touch = absolute,
+        // virtual touchpad = relative deltas (see mouse_mode_relative).
+        ADBSetRelMouseMode(mouse_mode_relative != 0);
 
         // MacOS draws a software cursor when there is no hardware cursor
         if (private_data)
@@ -304,7 +316,8 @@ enum input_event_type {
         EV_MOUSE_BUTTON,        // a = button (0/1/2), b = 1 down / 0 up
         EV_KEY,                                 // a = android keycode, b = 1 down / 0 up
         EV_TEXT,                                        // a = unicode char
-        EV_WHEEL                                        // a = +1 up / -1 down
+        EV_WHEEL,                                       // a = +1 up / -1 down
+        EV_MOUSE_REL            // a/b = x/y delta in Mac pixels (relative mode)
 };
 
 struct input_event {
@@ -565,6 +578,8 @@ static void handle_events(void)
                 const input_event &e = events[i];
                 switch (e.type) {
                 case EV_MOUSE_MOVE: {
+                        if (mouse_mode_relative)
+                                break;  // absolute positions are meaningless in relative mode
                         int x = (int)(((int64)e.a * VIDEO_MODE_X) / 10000);
                         int y = (int)(((int64)e.b * VIDEO_MODE_Y) / 10000);
                         if (x < 0) x = 0;
@@ -574,6 +589,11 @@ static void handle_events(void)
                         ADBMouseMoved(x, y);
                         break;
                 }
+                case EV_MOUSE_REL:
+                        if (!mouse_mode_relative)
+                                break;  // deltas are meaningless in absolute mode
+                        ADBMouseMoved(e.a, e.b);
+                        break;
                 case EV_MOUSE_BUTTON:
                         if (e.b)
                                 ADBMouseDown(e.a);
@@ -1076,6 +1096,19 @@ void android_video_set_display_size(int width, int height)
 void android_input_mouse_motion(int x, int y)
 {
         queue_event(EV_MOUSE_MOVE, x, y);
+}
+
+void android_input_mouse_motion_rel(int dx, int dy)
+{
+        queue_event(EV_MOUSE_REL, dx, dy);
+}
+
+void android_input_set_mouse_mode(int relative)
+{
+        // Applies immediately (clears any stale accumulation) and is also
+        // remembered for the next video-driver (re)initialization.
+        mouse_mode_relative = relative ? 1 : 0;
+        ADBSetRelMouseMode(mouse_mode_relative != 0);
 }
 
 void android_input_mouse_button(int button, int down)

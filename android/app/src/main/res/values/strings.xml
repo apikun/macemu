@@ -118,7 +118,7 @@
 
     <!-- Virtual touchpad &amp; full screen -->
     <string name="touchpad_title">Virtual touchpad</string>
-    <string name="touchpad_summary">Glide a finger to move the mouse pointer, tap to click, tap with two fingers to right-click, drag with two fingers to scroll, hold and drag to move the pointer with the button held</string>
+    <string name="touchpad_summary">The surface acts like a laptop trackpad: glide to move the pointer, tap to click, two fingers to right-click, glide with two fingers to scroll. Use this mode for programs that grab the mouse (games, 3D programs like Bryce)</string>
     <string name="fullscreen_title">Full screen</string>
     <string name="fullscreen_summary">Hide the app bar and the modifier keys, edge to edge</string>
     <string name="stretch_title">Stretch to fill the screen</string>

@@ -290,8 +290,17 @@ void ADBSetRelMouseMode(bool relative)
 {
 	if (relative_mouse != relative) {
 		relative_mouse = relative;
-		mouse_x = mouse_y = 0;
-    }
+		// Emulator/video threads can move the mouse while we switch: the
+		// stale accumulation would be reinterpreted in the new mode. The
+		// lock does not exist before ADBInit(); then there is no racer
+		// either, so just clearing is fine.
+		if (mouse_lock) {
+			B2_lock_mutex(mouse_lock);
+			mouse_x = mouse_y = 0;
+			B2_unlock_mutex(mouse_lock);
+		} else
+			mouse_x = mouse_y = 0;
+	}
 }
 
 
@@ -366,18 +375,28 @@ void ADBInterrupt(void)
                 button_read_ptr = (button_read_ptr + 1) % BUTTON_BUFFER_SIZE;
                 mouse_button[button & 0x3] = (button & 0x80) ? false : true;
             }
+            // The ADB protocol carries 7-bit signed deltas per talk. A fast
+            // flick can accumulate more between two interrupts; delivering
+            // it in one chunk would wrap into the opposite direction. Split
+            // it into protocol-sized pieces and deliver them across talks.
+            int dx = mx;
+            int dy = my;
+            if (dx > 63) dx = 63; if (dx < -63) dx = -63;
+            if (dy > 63) dy = 63; if (dy < -63) dy = -63;
+            mx -= dx;
+            my -= dy;
             // Call mouse ADB handler
             if (mouse_reg_3[1] == 4) {
                 // Extended mouse protocol
                 WriteMacInt8(tmp_data, 3);
-                WriteMacInt8(tmp_data + 1, (my & 0x7f) | (mouse_button[0] ? 0 : 0x80));
-                WriteMacInt8(tmp_data + 2, (mx & 0x7f) | (mouse_button[1] ? 0 : 0x80));
-                WriteMacInt8(tmp_data + 3, ((my >> 3) & 0x70) | ((mx >> 7) & 0x07) | (mouse_button[2] ? 0x08 : 0x88));
+                WriteMacInt8(tmp_data + 1, (dy & 0x7f) | (mouse_button[0] ? 0 : 0x80));
+                WriteMacInt8(tmp_data + 2, (dx & 0x7f) | (mouse_button[1] ? 0 : 0x80));
+                WriteMacInt8(tmp_data + 3, ((dy >> 3) & 0x70) | ((dx >> 7) & 0x07) | (mouse_button[2] ? 0x08 : 0x88));
             } else {
                 // 100/200 dpi mode
                 WriteMacInt8(tmp_data, 2);
-                WriteMacInt8(tmp_data + 1, (my & 0x7f) | (mouse_button[0] ? 0 : 0x80));
-                WriteMacInt8(tmp_data + 2, (mx & 0x7f) | (mouse_button[1] ? 0 : 0x80));
+                WriteMacInt8(tmp_data + 1, (dy & 0x7f) | (mouse_button[0] ? 0 : 0x80));
+                WriteMacInt8(tmp_data + 2, (dx & 0x7f) | (mouse_button[1] ? 0 : 0x80));
             }
             r.a[0] = tmp_data;
             r.a[1] = ReadMacInt32(mouse_base);
@@ -389,8 +408,6 @@ void ADBInterrupt(void)
             old_mouse_button[0] = mouse_button[0];
             old_mouse_button[1] = mouse_button[1];
             old_mouse_button[2] = mouse_button[2];
-            mx = 0;
-            my = 0;
         }
 
 	} else {

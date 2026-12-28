@@ -61,8 +61,21 @@ object NativeBridge {
      */
     external fun nativeHadCrash(): Boolean
 
-    /** Mouse position in 1/10000 fractions of the Mac screen. */
+    /** Mouse position in 1/10000 fractions of the Mac screen (absolute mode). */
     external fun nativeMouseMotion(x: Int, y: Int)
+
+    /**
+     * Mouse movement in Mac pixels, relative (touchpad mode). Apps that
+     * grab the mouse (games, 3D programs like Bryce) read relative motion;
+     * only this mode works for them.
+     */
+    external fun nativeMouseRel(dx: Int, dy: Int)
+
+    /**
+     * Pointer semantics: false = absolute (direct touch), true = relative
+     * (virtual touchpad). Can be switched while the Mac is running.
+     */
+    external fun nativeSetMouseMode(relative: Boolean)
 
     /** button: 0 = left, 1 = right, 2 = middle */
     external fun nativeMouseButton(button: Int, down: Boolean)

@@ -1,8 +1,12 @@
 /*
  * SheepShaver for Android - virtual touchpad
  *
- * Turns the emulator surface into a relative touchpad:
- *   glide one finger          -> move the mouse pointer (1:1, clamped at the edges)
+ * Turns the emulator surface into a relative touchpad (like a laptop
+ * trackpad): the Mac pointer moves by the finger's motion deltas, it does
+ * not jump to the finger. This is also the mode programs that grab the
+ * mouse (games, 3D renderers like Bryce) need: they read relative motion
+ * and re-center the cursor themselves.
+ *   glide one finger          -> move the mouse pointer (scaled 1:1)
  *   tap                       -> left click (two quick taps = double click)
  *   press & hold, then glide  -> drag with the left button held
  *   two-finger tap            -> right click
@@ -20,8 +24,8 @@ import kotlin.math.abs
 class VirtualTouchpad(private val view: View, private val sink: Sink) {
 
     interface Sink {
-        /** Pointer position in 1/10000 fractions of the Mac screen. */
-        fun pointerMove(x: Int, y: Int)
+        /** Pointer movement since the last event, in view pixels. */
+        fun pointerMove(dx: Int, dy: Int)
 
         /** button: 0 = left, 1 = right, 2 = middle. */
         fun button(button: Int, down: Boolean)
@@ -47,10 +51,6 @@ class VirtualTouchpad(private val view: View, private val sink: Sink) {
     private val scrollStep = SCROLL_STEP_DP * density
 
     private val handler = Handler(Looper.getMainLooper())
-
-    // Virtual pointer in 1/10000 fractions of the Mac screen.
-    private var px = 5000
-    private var py = 5000
 
     private var mode = Mode.IDLE
 
@@ -78,13 +78,9 @@ class VirtualTouchpad(private val view: View, private val sink: Sink) {
         }
     }
 
-    /** Apply a glide delta to the virtual pointer and forward it to the Mac. */
+    /** Forward a glide delta to the Mac as a relative pointer movement. */
     private fun movePointer(dx: Float, dy: Float) {
-        val w = view.width.coerceAtLeast(1).toFloat()
-        val h = view.height.coerceAtLeast(1).toFloat()
-        px = (px + dx / w * 10000f).toInt().coerceIn(0, 10000)
-        py = (py + dy / h * 10000f).toInt().coerceIn(0, 10000)
-        sink.pointerMove(px, py)
+        sink.pointerMove(dx.toInt(), dy.toInt())
     }
 
     /** Release everything and return to the idle state. */
@@ -112,9 +108,9 @@ class VirtualTouchpad(private val view: View, private val sink: Sink) {
                 dragEngaged = false
                 multiClickSent = false
                 scrollEngaged = false
-                // Put the Mac pointer where the touchpad thinks it is, so any
-                // following tap-click lands under the virtual cursor.
-                sink.pointerMove(px, py)
+                // In relative mode the Mac owns the pointer position, so
+                // there is nothing to re-sync on touch-down; a tap-click
+                // lands wherever the Mac cursor currently is.
                 handler.postDelayed(longPress, LONGPRESS_TIMEOUT)
             }
 

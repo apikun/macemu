@@ -7,9 +7,11 @@
  * on-screen Mac modifier keys.
  *
  * Touch input works in two modes (Settings → Touch input):
- *  - Virtual touchpad (default): the whole surface is a relative touchpad
- *    with tap-to-click, two-finger right-click/scroll and hold-to-drag.
- *  - Direct touch: the Mac pointer follows the finger 1:1.
+ *  - Virtual touchpad (default): the whole surface acts like a laptop
+ *    trackpad - the Mac pointer moves by relative deltas. This is also the
+ *    mode programs that grab the mouse (games, 3D renderers like Bryce)
+ *    need: they read relative motion and re-center the cursor themselves.
+ *  - Direct touch: the Mac pointer follows the finger 1:1 (absolute).
  *
  * Full screen hides the app bar and the modifier bar edge to edge; a small
  * chevron at the top-right (or the BACK key) brings them back.
@@ -36,6 +38,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlin.math.abs
 
 class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
 
@@ -56,6 +59,11 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
 
     /** Relative touchpad over the whole Mac surface (input mode: touchpad). */
     private var touchpad: VirtualTouchpad? = null
+
+    // Last hover position for relative motion of a physical mouse/pen
+    // (touchpad mode); NaN = not hovering (re-anchor on the next event).
+    private var hoverX = Float.NaN
+    private var hoverY = Float.NaN
 
     // ------------------------------------------------------------------
     // Lifecycle
@@ -160,6 +168,11 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
             finish()
             return
         }
+
+        // The input mode may have changed in Settings while the emulator
+        // kept running in the background: rebind the touch listener and
+        // the pointer semantics for the new mode.
+        setupInput()
 
         if (!NativeBridge.nativeIsRunning()) {
             // Boot only from a clean start (not after a configuration change)
@@ -361,10 +374,17 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupInput() {
-        if (SettingsStore.touchpadEnabled(this)) {
+        val touchpadMode = SettingsStore.touchpadEnabled(this)
+        // Pointer semantics follow the input mode: direct touch = absolute
+        // (the Mac pointer jumps to the finger), touchpad = relative deltas.
+        // Relative is what mouse-grabbing programs (games, Bryce) need.
+        NativeBridge.nativeSetMouseMode(touchpadMode)
+        if (touchpadMode) {
             val pad = VirtualTouchpad(macView, object : VirtualTouchpad.Sink {
-                override fun pointerMove(x: Int, y: Int) {
-                    NativeBridge.nativeMouseMotion(x, y)
+                override fun pointerMove(dx: Int, dy: Int) {
+                    NativeBridge.nativeMouseRel(
+                        scaleDeltaX(dx), scaleDeltaY(dy)
+                    )
                 }
 
                 override fun button(button: Int, down: Boolean) {
@@ -378,9 +398,18 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
             touchpad = pad
             macView.setOnTouchListener { _, event -> pad.onTouchEvent(event) }
         } else {
+            touchpad = null
             macView.setOnTouchListener { _, event -> handleDirectTouch(event) }
         }
     }
+
+    /** View-pixel delta -> Mac-pixel delta (the surface is scaled, and the
+     *  pointer should follow the finger 1:1 on screen). */
+    private fun scaleDeltaX(dx: Int): Int =
+        (dx * macWidth / macView.width.coerceAtLeast(1))
+
+    private fun scaleDeltaY(dy: Int): Int =
+        (dy * macHeight / macView.height.coerceAtLeast(1))
 
     /** Legacy behaviour: the Mac pointer jumps to wherever the finger is. */
     private fun handleDirectTouch(event: MotionEvent): Boolean {
@@ -432,8 +461,28 @@ class EmulatorActivity : AppCompatActivity(), NativeBridge.Listener {
                 return true
             }
         } else if (event.action == MotionEvent.ACTION_HOVER_MOVE) {
-            // Physical mouse / pen hovering over the surface (any input mode).
-            sendMousePosition(event.x, event.y)
+            if (SettingsStore.touchpadEnabled(this)) {
+                // Physical mouse / pen hovering in touchpad mode: motion is
+                // relative, so convert to deltas. Re-anchor on enter (no
+                // last position yet) and on huge jumps (re-entering the
+                // surface from outside produces one leap that must not
+                // become a flick).
+                if (hoverX.isNaN() ||
+                    abs(event.x - hoverX) > macView.width / 3f ||
+                    abs(event.y - hoverY) > macView.height / 3f
+                ) {
+                    hoverX = event.x
+                    hoverY = event.y
+                }
+                val dx = (event.x - hoverX).toInt()
+                val dy = (event.y - hoverY).toInt()
+                hoverX = event.x
+                hoverY = event.y
+                if (dx != 0 || dy != 0)
+                    NativeBridge.nativeMouseRel(scaleDeltaX(dx), scaleDeltaY(dy))
+            } else {
+                sendMousePosition(event.x, event.y)
+            }
             return true
         }
         return super.dispatchGenericMotionEvent(event)

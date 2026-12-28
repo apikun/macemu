@@ -31,7 +31,9 @@ void android_video_set_display_size(int width, int height);
  *  Input injection (queued here, consumed on the refresh thread so that the
  *  ADB calls happen from a single thread, exactly like the SDL driver does)
  */
-void android_input_mouse_motion(int x, int y);           /* Mac screen coordinates */
+void android_input_mouse_motion(int x, int y);           /* absolute: 1/10000 of screen */
+void android_input_mouse_motion_rel(int dx, int dy);     /* relative: Mac pixel deltas */
+void android_input_set_mouse_mode(int relative);         /* 0 = absolute, 1 = relative */
 void android_input_mouse_button(int button, int down);   /* 0 = left, 1 = right, 2 = middle */
 void android_input_key(int android_keycode, int down);   /* android/keycodes.h codes */
 void android_input_text(uint32_t unicode);               /* soft keyboard text */
